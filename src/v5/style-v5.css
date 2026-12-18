@@ -1,0 +1,9 @@
+button:disabled{opacity:.55;cursor:wait}
+.loadbar{height:4px;margin-top:12px;border-radius:99px;background:#1b2633;overflow:hidden}
+#loadFill{height:100%;width:0;background:#59dcff;transition:width .2s}
+#hitmark{position:absolute;left:50%;top:50%;width:30px;height:30px;transform:translate(-50%,-50%) rotate(45deg);opacity:0;transition:opacity .08s}
+#hitmark:before,#hitmark:after{content:"";position:absolute;background:#fff}
+#hitmark:before{width:2px;height:30px;left:14px;background:linear-gradient(#fff 0 30%,transparent 30% 70%,#fff 70%)}
+#hitmark:after{height:2px;width:30px;top:14px;background:linear-gradient(90deg,#fff 0 30%,transparent 30% 70%,#fff 70%)}
+#hitmark.head:before{background:linear-gradient(#ff4d4d 0 30%,transparent 30% 70%,#ff4d4d 70%)}
+#hitmark.head:after{background:linear-gradient(90deg,#ff4d4d 0 30%,transparent 30% 70%,#ff4d4d 70%)}
