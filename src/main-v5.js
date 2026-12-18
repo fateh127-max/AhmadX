@@ -38,6 +38,7 @@ const sun = new THREE.DirectionalLight(0xfff0dc, 3.1);
 sun.position.set(-20, 32, 14); sun.castShadow = true;
 sun.shadow.mapSize.set(lowSpec ? 1024 : 2048, lowSpec ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 100 });
+sun.shadow.camera.layers.enable(1); // player body casts a shadow but isn't drawn
 sun.shadow.bias = -.0003; sun.shadow.normalBias = .03; sun.target.position.set(0, 0, -6);
 scene.add(sun, sun.target);
 
@@ -56,10 +57,18 @@ function setupComposer() {
 // ---------- world ----------
 // Textures are generated in code, so build after the menu has painted.
 const colliders = [], worldMeshes = [];
+let dust = null;
 setTimeout(() => {
   const before = new Set(scene.children);
   colliders.push(...buildWorld(scene, { lowSpec }).colliders);
   for (const c of scene.children) if (!before.has(c)) c.traverse(o => { if (o.isMesh) worldMeshes.push(o); });
+  if (!lowSpec) { // sunlit dust drifting in the air
+    const n = 500, arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = (Math.random() - .5) * 46; arr[i * 3 + 1] = Math.random() * 7 + .3; arr[i * 3 + 2] = -28 + Math.random() * 48; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    dust = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff2d8, size: .035, transparent: true, opacity: .45, depthWrite: false }));
+    scene.add(dust);
+  }
   markReady();
 }, 60);
 
@@ -74,7 +83,8 @@ new HDRLoader(manager).load('/assets/hdri/quarry_01_1k.hdr', tex => {
   scene.backgroundIntensity = .95; scene.environmentIntensity = .75; scene.backgroundRotation.y = scene.environmentRotation.y = 1.2;
   markReady();
 }, undefined, () => markReady());
-new GLTFLoader(manager).load('/assets/models/soldier.glb', gltf => { soldiers = new SoldierSystem(scene, gltf, { lowSpec }); markReady(); },
+let playerBody = null;
+new GLTFLoader(manager).load('/assets/models/soldier.glb', gltf => { soldiers = new SoldierSystem(scene, gltf, { lowSpec }); playerBody = soldiers.makePlayerBody(); markReady(); },
   undefined, err => { $('startBtn').textContent = 'COULD NOT LOAD'; console.error(err); });
 
 // ---------- game state ----------
@@ -145,7 +155,8 @@ function blocked(x, z, r = playerRadius) { if (x < -23.8 || x > 23.8 || z < -28.
 function resetPlayer() { P.set(0, eyeHeight, 18); horizontalVelocity.set(0, 0, 0); verticalVelocity = 0; grounded = true; yaw = 0; pitch = 0; }
 function tryMove(dx, dz) { let nx = P.x + dx; if (!blocked(nx, P.z)) P.x = nx; const nz = P.z + dz; if (!blocked(P.x, nz)) P.z = nz; }
 function updateMovement(dt) {
-  const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+  // v4 had these mirrored, so W/A/S/D drifted once you turned; now they follow where you look
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
   const wish = new THREE.Vector3();
   if (keys.KeyW) wish.add(forward); if (keys.KeyS) wish.sub(forward); if (keys.KeyD) wish.add(right); if (keys.KeyA) wish.sub(right);
   if (wish.lengthSq() > 0) wish.normalize();
@@ -235,6 +246,20 @@ function enemyMove(e, dx, dz) {
 }
 const enemyCtx = {
   player: P, dt: 0, now: 0, losClear: (a, b) => !segBlocked(a, b), move: enemyMove,
+  findCover: (e) => {
+    const p = e.holder.position; let best = null, bd = 14;
+    for (const c of colliders) {
+      if (c.h < 1.3 || c.maxX - c.minX > 30 || c.maxZ - c.minZ > 30) continue;
+      const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2, hx = (c.maxX - c.minX) / 2 + .9, hz = (c.maxZ - c.minZ) / 2 + .9;
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * Math.PI * 2, x = cx + Math.cos(a) * hx, z = cz + Math.sin(a) * hz;
+        if (blocked(x, z, .45)) continue;
+        const d = Math.hypot(x - p.x, z - p.z); if (d > bd) continue;
+        if (segBlocked(new THREE.Vector3(x, 1.45, z), P)) { best = new THREE.Vector3(x, 0, z); bd = d; }
+      }
+    }
+    return best;
+  },
   onShoot: (e, hit, dist) => {
     SFX.playEnemyShot(dist);
     const from = new THREE.Vector3(); e.gun.userData.muzzle.getWorldPosition(from);
@@ -298,6 +323,7 @@ function loop(t) {
     weaponGroup.position.lerp(tmp, .25); weaponGroup.rotation.set(recoil * 1.2, -swayX * 2, roll * .5);
 
     if (soldiers) { enemyCtx.dt = dt; enemyCtx.now = t; soldiers.update(enemyCtx); }
+    if (playerBody) playerBody.update(P.x, P.z, yaw, Math.hypot(horizontalVelocity.x, horizontalVelocity.z), dt);
 
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i]; const step = r.v.clone().multiplyScalar(dt);
@@ -319,6 +345,7 @@ function loop(t) {
   }
 
   // effects
+  if (dust) { const pa = dust.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { pa.setY(i, pa.getY(i) + Math.sin(t * .0004 + i) * dt * .05); pa.setX(i, pa.getX(i) + dt * .08); if (pa.getX(i) > 23) pa.setX(i, -23); } pa.needsUpdate = true; }
   if (flashT > 0) { flashT -= dt; muzzleFlash.material.opacity = 1; muzzleFlash.material.rotation = Math.random() * 6; muzzleFlash.getWorldPosition(muzzleLight.position); muzzleLight.intensity = 18; }
   else { muzzleFlash.material.opacity = 0; muzzleLight.intensity = 0; }
   boomLight.intensity = THREE.MathUtils.damp(boomLight.intensity, 0, 6, dt);

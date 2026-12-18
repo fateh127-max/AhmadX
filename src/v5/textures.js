@@ -206,3 +206,39 @@ export function planarUV(geom, tile = 2, ox = 0, oy = 0, oz = 0) {
 export function pbr(set, opts = {}) {
   return new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1, metalness: 0, ...opts });
 }
+
+export function bark(n = 256, seed = 61) {
+  const col = new Uint8ClampedArray(n * n * 3), h = new Float32Array(n * n), ro = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, i = y * n + x;
+    const ring = Math.abs(Math.sin((v * 14 + fbm(u, v, 4, 3, seed) * .8) * Math.PI));
+    const fib = fbm(u, v, 32, 3, seed + 2);
+    h[i] = ring * .6 + fib * .4;
+    const t = lerp(.55, 1.05, ring * .7 + fib * .3);
+    setCol(col, i, 128 * t, 108 * t, 84 * t);
+    ro[i] = .9;
+  }
+  return finish(n, col, h, ro, 2.4);
+}
+
+// Palm frond with alpha (leaflets along a central rib). Not tileable; use on a strip.
+export function frond() {
+  const W = 128, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 70; i++) {
+    const t = i / 70, y = 20 + t * (H - 40), len = (W / 2 - 4) * Math.sin(Math.PI * Math.min(1, t * 1.15 + .05)) * (.8 + Math.random() * .25);
+    const g = 70 + Math.random() * 40;
+    x.strokeStyle = `rgb(${40 + Math.random() * 25},${g + 30},${30 + Math.random() * 15})`; x.lineWidth = 3 + Math.random() * 2;
+    for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W / 2, y); x.quadraticCurveTo(W / 2 + s * len * .5, y + 6, W / 2 + s * len, y + 22 + Math.random() * 10); x.stroke(); }
+  }
+  x.strokeStyle = '#6d6a3a'; x.lineWidth = 4; x.beginPath(); x.moveTo(W / 2, 0); x.lineTo(W / 2, H); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+}
+
+// Soft contact shadow for the ground under walls and objects.
+export function contactShadow(kind = 'box') {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  if (kind === 'edge') { const g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  else { for (let i = 0; i < 24; i++) { x.fillStyle = 'rgba(0,0,0,.035)'; x.fillRect(4 + i * 1.6, 4 + i * 1.6, 120 - i * 3.2, 120 - i * 3.2); } }
+  return new THREE.CanvasTexture(c);
+}

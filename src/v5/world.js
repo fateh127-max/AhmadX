@@ -5,7 +5,7 @@ import * as T from './textures.js';
 
 export function buildWorld(scene, { lowSpec }) {
   const colliders = [];
-  const S = lowSpec ? 256 : 512;
+  const S = 512;
   const mats = {
     floor: T.pbr(T.stonePaving(lowSpec ? 512 : 1024)),
     wallSand: T.pbr(T.plaster([205, 172, 136], S, 11)),
@@ -118,6 +118,98 @@ export function buildWorld(scene, { lowSpec }) {
   }
   barrel(-18, 12, mats.barrelBlue); barrel(-17.3, 12.6, mats.barrelRed, 1); barrel(-18.2, 13.3, mats.barrelBlue, 2);
   barrel(18, 10, mats.barrelRed); barrel(21, -4, mats.barrelBlue); barrel(21.6, -3.3, mats.barrelBlue, 1.4);
+
+  // ---------- round 2: surroundings and detail ----------
+  // Contact shadows where walls and objects meet the ground
+  const edgeTex = T.contactShadow('edge'), boxTex = T.contactShadow('box');
+  const shadowMat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, color: 0xffffff });
+  const edgeMat = shadowMat(edgeTex), blobMat = shadowMat(boxTex);
+  function groundStrip(x, z, w, d, rotY) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), edgeMat); m.rotation.set(-Math.PI / 2, 0, rotY); m.position.set(x, .012, z); m.renderOrder = 1; scene.add(m); }
+  groundStrip(-23.3, -5, 48, 1.4, Math.PI / 2);   // left wall
+  groundStrip(23.3, -5, 48, 1.4, -Math.PI / 2);   // right wall
+  groundStrip(0, -28.2, 48, 1.4, 0);              // back wall (colonnade side)
+  function blob(x, z, w, d) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), blobMat); m.rotation.x = -Math.PI / 2; m.position.set(x, .014, z); m.renderOrder = 1; scene.add(m); }
+  for (const c of colliders) { const w = c.maxX - c.minX, d = c.maxZ - c.minZ; if (w < 30 && d < 30 && w > .5) blob((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, w * 1.25 + .9, d * 1.25 + .9); }
+
+  // Town buildings beyond the walls (visible over the wall tops)
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1c242c, roughness: .12, metalness: .7 });
+  const winGeo = new THREE.PlaneGeometry(1.3, 1.7);
+  const windows = [];
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: .5 });
+  const acMat = new THREE.MeshStandardMaterial({ color: 0xcfcfc8, roughness: .45, metalness: .3 });
+  const houseMats = [mats.wallSand, mats.wallTerra, mats.stone];
+  const R = (() => { let s = 99; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  function house(cx, cz, w, d, h, face) {
+    // face: direction (+x,-x,+z,-z) the facade looks toward
+    const m = block(cx, 0, cz, w, h, d, houseMats[Math.floor(R() * 3)], { tile: 3 });
+    block(cx, h, cz, w + .2, .7, d + .2, mats.stone, { tile: 2 });
+    const fw = face[0] !== 0 ? d : w, floors = Math.floor(h / 3.3), cols = Math.max(2, Math.floor(fw / 3.2));
+    for (let f = 1; f < floors; f++) for (let k = 0; k < cols; k++) {
+      if (R() < .12) continue;
+      const along = -fw / 2 + (k + .5) * fw / cols, y = f * 3.3 + 1.2;
+      const px = face[0] ? cx + face[0] * (w / 2 + .02) : cx + along, pz = face[1] ? cz + face[1] * (d / 2 + .02) : cz + along;
+      windows.push({ px, y, pz, ry: face[0] ? face[0] * Math.PI / 2 : (face[1] > 0 ? 0 : Math.PI) });
+    }
+    if (R() < .8) { const t = add(new THREE.Mesh(new THREE.CylinderGeometry(.7, .7, 1.4, 16), tankMat)); t.position.set(cx + (R() - .5) * w * .5, h + .7 + .7, cz + (R() - .5) * d * .5); }
+    for (let i = 0; i < 2; i++) { const a = add(new THREE.Mesh(new THREE.BoxGeometry(.9, .6, .7), acMat)); a.position.set(cx + (R() - .5) * w * .6, h + 1, cz + (R() - .5) * d * .6); }
+    return m;
+  }
+  for (let z = -38; z < 30; z += 10 + R() * 3) { house(-33.5 - R() * 3, z, 9, 9, 12 + R() * 6, [1, 0]); house(33.5 + R() * 3, z + 2, 9, 9, 12 + R() * 6, [-1, 0]); }
+  for (let x = -27; x < 30; x += 10 + R() * 3) { house(x, -38 - R() * 3, 9, 9, 12 + R() * 7, [0, 1]); if (lowSpec ? x % 2 : true) house(x + 3, 34 + R() * 3, 9, 9, 10 + R() * 6, [0, -1]); }
+  const winMesh = new THREE.InstancedMesh(winGeo, glass, windows.length); const o3 = new THREE.Object3D();
+  windows.forEach((w, i) => { o3.position.set(w.px, w.y, w.pz); o3.rotation.set(0, w.ry, 0); o3.updateMatrix(); winMesh.setMatrixAt(i, o3.matrix); });
+  scene.add(winMesh);
+
+  // Palm trees (bent trunks, alpha-cut fronds)
+  const barkMat = T.pbr(T.bark(256));
+  const frondMat = new THREE.MeshStandardMaterial({ map: T.frond(), alphaTest: .45, side: THREE.DoubleSide, roughness: .7 });
+  function palm(x, z, h, lean = .6, rot = 0) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot;
+    const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector3(Math.sin(t * 1.2) * lean, t * h, 0)); }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, .22, 10), barkMat);
+    const top = curve.getPoint(1); trunk.castShadow = true; g.add(trunk);
+    for (let i = 0; i < 13; i++) {
+      const fg = new THREE.PlaneGeometry(.9, 3.4, 1, 10); fg.translate(0, 1.7, 0);
+      const p = fg.attributes.position; for (let k = 0; k < p.count; k++) { const yy = p.getY(k); p.setZ(k, -(yy * yy) * .16); }
+      fg.computeVertexNormals();
+      const f = new THREE.Mesh(fg, frondMat); f.castShadow = true;
+      f.position.copy(top); f.rotation.set(0, i / 13 * Math.PI * 2 + Math.random() * .3, 0); f.rotateX(-(.35 + Math.random() * .5));
+      g.add(f);
+    }
+    scene.add(g); return g;
+  }
+  palm(-21.2, 17.5, 8, .7, .4); solid(-21.2, 17.5, .6, .6, 0);
+  palm(21, 16.5, 9, .9, 2.6); solid(21, 16.5, .6, .6, 0);
+  palm(-12, -35, 14, 1, 1); palm(9, -36, 15, .8, 2); palm(-36, 0, 13, .7, 0); palm(37, -8, 14, .9, 3);
+
+  // Sandbag positions (low cover, you can shoot over them)
+  const bagGeo = new RoundedBoxGeometry(.62, .2, .34, 2, .08);
+  const bagMat = T.pbr(T.fabric([170, 150, 108], 256, 71));
+  const bagSpots = [];
+  function sandbags(x, z, len, rotY) {
+    const n = Math.round(len / .6);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < n - (r % 2); i++) {
+      const a = -len / 2 + .3 + i * .6 + (r % 2) * .3;
+      bagSpots.push({ x: x + Math.cos(rotY) * a, z: z - Math.sin(rotY) * a, y: .1 + r * .19, ry: rotY + (Math.random() - .5) * .15 });
+    }
+    const w = Math.abs(Math.cos(rotY)) * len + .4, d = Math.abs(Math.sin(rotY)) * len + .4;
+    solid(x, z, w, d, .6);
+  }
+  sandbags(-12, 9, 3.6, 0); sandbags(12, 11, 3.6, 0); sandbags(-19, -14, 3, Math.PI / 2); sandbags(18.5, -6, 3, Math.PI / 2);
+  const bags = new THREE.InstancedMesh(bagGeo, bagMat, bagSpots.length); bags.castShadow = bags.receiveShadow = true;
+  bagSpots.forEach((b, i) => { o3.position.set(b.x, b.y, b.z); o3.rotation.set((Math.random() - .5) * .08, b.ry, (Math.random() - .5) * .08); o3.updateMatrix(); bags.setMatrixAt(i, o3.matrix); });
+  scene.add(bags);
+
+  // Overhead cables with bulbs between the side walls
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: .6 });
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff1c8, emissive: 0xffd58a, emissiveIntensity: 1.6, roughness: .3 });
+  for (const z of [-17, -4, 8]) {
+    const pts = []; for (let i = 0; i <= 20; i++) { const t = i / 20; pts.push(new THREE.Vector3(-23.9 + t * 47.8, 9.4 - Math.sin(t * Math.PI) * 1.8, z + Math.sin(t * Math.PI) * .3)); }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, .015, 5), cableMat));
+    for (let i = 1; i < 16; i++) { const p = curve.getPoint(i / 16); const b = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), bulbMat); b.position.copy(p).y -= .1; scene.add(b); }
+  }
 
   return { colliders, mats };
 }

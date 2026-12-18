@@ -49,7 +49,7 @@ export class SoldierSystem {
     for (const a of Object.values(act)) a.time = Math.random() * a.getClip().duration;
 
     const B = n => model.getObjectByName('mixamorig' + n);
-    const bones = { arm: B('RightArm'), fore: B('RightForeArm'), hand: B('RightHand'), spine: B('Spine1'), head: B('Head') };
+    const bones = { arm: B('RightArm'), fore: B('RightForeArm'), hand: B('RightHand'), spine: B('Spine1'), neck: B('Neck'), head: B('Head') };
 
     // Pistol mounted in the right hand (bones are in centimetres -> scale 100)
     const gun = makePistol();
@@ -70,6 +70,8 @@ export class SoldierSystem {
       hp: 100, dead: false, speed: 0, weights: { Idle: 1, Walk: 0, Run: 0 },
       lastAttack: performance.now() + Math.random() * 800, aim: 0, flinch: 0, flashT: 0,
       walkSpeed: 1.35 + Math.random() * .25, runSpeed: 3.6 + Math.random() * .6, strafe: Math.random() < .5 ? 1 : -1,
+      mode: 'fight', usedCover: false, spotT: 0, reaction: .35 + Math.random() * .55, burstLeft: 0, t: 0, phase: Math.random() * 6,
+      lookYaw: 0, flinchSide: 0, stagger: 0, staggerDir: new THREE.Vector3(), pref: Math.random() * 4,
     };
     headHit.userData.enemy = bodyHit.userData.enemy = e;
     holder.traverse(o => { if (o.isMesh && o !== headHit && o !== bodyHit) o.userData.enemy = e; });
@@ -82,7 +84,9 @@ export class SoldierSystem {
 
   damage(e, amount, fromDir) {
     if (e.dead) return false;
-    e.hp -= amount; e.flinch = Math.min(1, e.flinch + .6 + amount / 120);
+    e.hp -= amount; e.flinch = Math.min(1, e.flinch + .6 + amount / 120); e.flinchSide = Math.random() < .5 ? 1 : -1;
+    if (fromDir) { e.staggerDir.set(fromDir.x, 0, fromDir.z).normalize(); e.stagger = Math.min(1, .4 + amount / 80); }
+    if (e.mode === 'hide') e.mode = 'fight';
     if (e.hp <= 0) { this.kill(e, fromDir); return true; }
     return false;
   }
@@ -97,29 +101,42 @@ export class SoldierSystem {
     e.fallQ0 = e.model.quaternion.clone();
   }
 
-  // ctx: { player: Vector3, dt, now, losClear(from,to), move(e, dx, dz), onShoot(e, hit) }
+  // ctx: { player, dt, now, losClear(from,to), move(e,dx,dz), findCover(e) -> Vector3|null, onShoot(e, hit, dist) }
   update(ctx) {
     const { dt, now, player } = ctx;
     for (const e of this.list) {
       const pos = e.holder.position;
       _v.set(player.x - pos.x, 0, player.z - pos.z); const dist = _v.length(); _v.normalize();
+      const toPX = _v.x, toPZ = _v.z;
       _v2.set(pos.x, 1.45, pos.z);
       const see = dist < 30 && ctx.losClear(_v2, player);
-      let targetSpeed = 0, dirX = _v.x, dirZ = _v.z;
-      if (!see) targetSpeed = dist > 12 ? e.runSpeed : e.walkSpeed;
-      else if (dist > 18) targetSpeed = e.runSpeed;
-      else if (dist > 9) targetSpeed = e.walkSpeed;
-      else if (dist < 5) { targetSpeed = e.walkSpeed * .8; dirX = -_v.x; dirZ = -_v.z; } // back off
+      e.spotT = see ? e.spotT + dt : 0;              // reaction time before the first shot
+      e.t += dt;
+
+      // wounded soldiers break off and run to cover, wait, then come back out
+      if (e.mode === 'fight' && e.hp < 60 && !e.usedCover && see) { const c = ctx.findCover(e); if (c) { e.mode = 'cover'; e.goal = c; e.usedCover = true; } }
+      let targetSpeed = 0, dirX = toPX, dirZ = toPZ, faceX = toPX, faceZ = toPZ;
+      if (e.mode === 'cover') {
+        const gx = e.goal.x - pos.x, gz = e.goal.z - pos.z, gd = Math.hypot(gx, gz);
+        if (gd > .5) { targetSpeed = e.runSpeed; dirX = gx / gd; dirZ = gz / gd; faceX = dirX; faceZ = dirZ; }
+        else { e.mode = 'hide'; e.hideT = 2.5 + Math.random() * 2; }
+      } else if (e.mode === 'hide') {
+        e.hideT -= dt; if (e.hideT <= 0) e.mode = 'fight';
+      } else {
+        if (!see) targetSpeed = dist > 12 ? e.runSpeed : e.walkSpeed;
+        else if (dist > 18) targetSpeed = e.runSpeed;
+        else if (dist > 9 + e.pref) targetSpeed = e.walkSpeed;
+        else if (dist < 5) { targetSpeed = e.walkSpeed * .8; dirX = -toPX; dirZ = -toPZ; } // back off
+        if (!see || targetSpeed > 2.4) { faceX = dirX; faceZ = dirZ; }  // look where they're going unless engaging
+      }
       e.speed = THREE.MathUtils.damp(e.speed, targetSpeed, 6, dt);
       if (e.speed > .05) {
         const moved = ctx.move(e, dirX * e.speed * dt, dirZ * e.speed * dt);
-        if (!moved) { // blocked by cover: sidestep along it
-          ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1);
-        }
+        if (!moved) ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1);
       }
-      // face the player smoothly
-      const yaw = Math.atan2(_v.x, _v.z);
-      _q.setFromAxisAngle(UP, yaw); e.holder.quaternion.slerp(_q, 1 - Math.exp(-8 * dt));
+      if (e.stagger > 0) { ctx.move(e, e.staggerDir.x * e.stagger * dt * 3, e.staggerDir.z * e.stagger * dt * 3); e.stagger = THREE.MathUtils.damp(e.stagger, 0, 8, dt); }
+      const yaw = Math.atan2(faceX, faceZ);
+      _q.setFromAxisAngle(UP, yaw); e.holder.quaternion.slerp(_q, 1 - Math.exp(-(see ? 8 : 5) * dt));
 
       // animation blend by ground speed
       const w = e.weights;
@@ -129,20 +146,29 @@ export class SoldierSystem {
       e.mixer.update(dt);
 
       // aiming pose when standing and in sight
-      const wantAim = see && dist < 24 && e.speed < 1.0 ? 1 : 0;
-      e.aim = THREE.MathUtils.damp(e.aim, wantAim, 8, dt);
+      const wantAim = see && dist < 24 && e.speed < 1.0 && e.mode === 'fight' ? 1 : 0;
+      e.aim = THREE.MathUtils.damp(e.aim, wantAim, 7, dt);
       if (e.aim > .02) this.applyAim(e, player);
-      if (e.flinch > .01) { e.bones.spine.rotateX(-e.flinch * .35); e.flinch = THREE.MathUtils.damp(e.flinch, 0, 9, dt); }
+      // head: scans around when it can't see you, small breathing sway otherwise
+      const look = see ? 0 : Math.sin(e.t * .7 + e.phase) * .55 * (1 - e.aim);
+      e.lookYaw = THREE.MathUtils.damp(e.lookYaw, look, 3, dt);
+      e.bones.neck.rotateY(e.lookYaw * .4); e.bones.head.rotateY(e.lookYaw * .6);
+      e.bones.head.rotateX(Math.sin(e.t * 1.7 + e.phase) * .025);
+      if (e.flinch > .01) { e.bones.spine.rotateX(-e.flinch * .35); e.bones.spine.rotateZ(e.flinch * .15 * e.flinchSide); e.flinch = THREE.MathUtils.damp(e.flinch, 0, 9, dt); }
 
       // hit volume follows the head
       e.holder.updateMatrixWorld(true);
       e.bones.head.getWorldPosition(_v2); e.holder.worldToLocal(_v2); e.headHit.position.copy(_v2).add(new THREE.Vector3(0, .1, .02));
 
-      // shooting
-      if (e.aim > .85 && now - e.lastAttack > 900 + Math.random() * 700) {
-        e.lastAttack = now; e.flashT = .06; e.flinch += .15;
-        const chance = THREE.MathUtils.clamp(.62 - dist * .022, .12, .58);
-        ctx.onShoot(e, Math.random() < chance, dist);
+      // shooting: short bursts after a human reaction delay
+      if (e.aim > .85 && e.spotT > e.reaction) {
+        const gap = e.burstLeft > 0 ? 170 + Math.random() * 90 : 900 + Math.random() * 900;
+        if (now - e.lastAttack > gap) {
+          if (e.burstLeft <= 0) e.burstLeft = 1 + Math.floor(Math.random() * 3);
+          e.burstLeft--; e.lastAttack = now; e.flashT = .05; e.flinch += .08; e.flinchSide = 0;
+          const chance = THREE.MathUtils.clamp(.6 - dist * .022, .1, .55) * (e.spotT < e.reaction + .6 ? .5 : 1);
+          ctx.onShoot(e, Math.random() < chance, dist);
+        }
       }
       if (e.flashT > 0) { e.flashT -= dt; e.flash.material.opacity = 1; e.flash.material.rotation = Math.random() * 6; } else e.flash.material.opacity = 0;
     }
@@ -150,13 +176,37 @@ export class SoldierSystem {
     for (let i = this.corpses.length - 1; i >= 0; i--) {
       const e = this.corpses[i]; e.deathT += dt;
       e.mixer.update(dt * Math.max(0, 1 - e.deathT * 3));
-      const t = Math.min(1, e.deathT / .55), ease = t * t * (3 - 2 * t) * (1 + .08 * Math.sin(t * Math.PI));
+      // buckle at the knees first, then topple away from the shot
+      const k = Math.min(1, e.deathT / .28), kneel = k * k * (3 - 2 * k);
+      const t = Math.min(1, Math.max(0, (e.deathT - .18) / .55)), ease = t * t * (3 - 2 * t) * (1 + .08 * Math.sin(t * Math.PI));
       e.model.quaternion.copy(e.fallQ0).premultiply(_q2.setFromAxisAngle(e.fallAxis, ease * Math.PI / 2 * .98));
-      e.model.position.y = ease * .14;
+      e.model.position.y = -kneel * .38 * (1 - ease) + ease * .14;
+      e.bones.spine.rotateX(kneel * .5 * (1 - ease));
+      e.bones.head.rotateX(ease * .3);
       e.flash.material.opacity = 0;
       if (e.deathT > 4) e.holder.position.y -= dt * .5;
       if (e.deathT > 6) { this.scene.remove(e.holder); this.corpses.splice(i, 1); }
     }
+  }
+
+  // Invisible body that only casts the player's shadow (walks/runs with the player).
+  makePlayerBody() {
+    const model = skeletonClone(this.src);
+    model.traverse(o => { o.layers.set(1); o.castShadow = true; });
+    const mixer = new THREE.AnimationMixer(model), act = {};
+    for (const name of ['Idle', 'Walk', 'Run']) { act[name] = mixer.clipAction(this.clips.find(c => c.name === name)); act[name].play(); act[name].setEffectiveWeight(name === 'Idle' ? 1 : 0); }
+    this.scene.add(model);
+    const w = { Idle: 1, Walk: 0, Run: 0 };
+    return {
+      model,
+      update(x, z, yaw, speed, dt) {
+        model.position.set(x, 0, z); model.rotation.y = yaw;
+        const tw = speed < .5 ? { Idle: 1, Walk: 0, Run: 0 } : speed < 6 ? { Idle: 0, Walk: 1, Run: 0 } : { Idle: 0, Walk: 0, Run: 1 };
+        for (const k in w) { w[k] = THREE.MathUtils.damp(w[k], tw[k], 8, dt); act[k].setEffectiveWeight(w[k]); }
+        act.Walk.timeScale = Math.max(.7, speed / 1.45 * .5); act.Run.timeScale = Math.max(.7, speed / 3.9 * .55);
+        mixer.update(dt);
+      },
+    };
   }
 
   applyAim(e, target) {
