@@ -2,9 +2,20 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+// Gear pieces are merged into one mesh per material to cut draw calls.
+function mergeByMaterial(group) {
+  group.updateMatrixWorld(true);
+  const byMat = new Map();
+  group.traverse(o => { if (!o.isMesh) return; let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(g); });
+  const out = new THREE.Group(); out.position.copy(group.position); out.quaternion.copy(group.quaternion);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  for (const [mat, list] of byMat) { const g = mergeGeometries(list, false); if (!g) continue; g.applyMatrix4(inv); g.computeBoundingSphere(); out.add(new THREE.Mesh(g, mat)); }
+  return out;
+}
 
 const UP = new THREE.Vector3(0, 1, 0);
-const _far = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _sph = new THREE.Sphere(), _v3 = new THREE.Vector3(), _hOff = new THREE.Vector3(0, .1, .02), _far = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 export const DIFF = { Easy: { reaction: 1.6, acc: .55, gap: 1300, hp: .8 }, Normal: { reaction: 1, acc: 1, gap: 950, hp: 1 }, Hard: { reaction: .65, acc: 1.3, gap: 780, hp: 1.15 }, Elite: { reaction: .4, acc: 1.6, gap: 640, hp: 1.3 } };
 
@@ -82,6 +93,7 @@ export class SoldierSystem {
     this.dressUp(holder, model, B, s, e.look);
     e.mag = 24; e.state = 'patrol'; e.patrol = null; e.patrolI = 0; e.role = Math.random() < .3 ? 'flanker' : Math.random() < .5 ? 'anchor' : 'rusher';
     e.crouchW = 0; e.reloadW = 0; e.reloadT = 0; e.lastSeen = null; e.lastSeenT = -1e9; e.alertT = 0; e.peekT = 0; e.hideCount = 0;
+    e.meshes = []; holder.traverse(o => { if (o.isMesh && o.castShadow) e.meshes.push(o); }); e.shadowOn = true;
     this.scene.add(holder); this.list.push(e); return e;
   }
 
@@ -123,7 +135,7 @@ export class SoldierSystem {
       const bw = new THREE.Vector3(); bone.getWorldPosition(bw); holder.worldToLocal(bw); bw.add(off);
       const target = new THREE.Matrix4().makeTranslation(bw.x, bw.y, bw.z);
       const m = bone.matrixWorld.clone().invert().multiply(holder.matrixWorld).multiply(target);
-      const mount = new THREE.Object3D(); m.decompose(mount.position, mount.quaternion, mount.scale); bone.add(mount); mount.add(mesh);
+      const mount = new THREE.Object3D(); m.decompose(mount.position, mount.quaternion, mount.scale); bone.add(mount); mount.add(mesh.isGroup ? mergeByMaterial(mesh) : mesh);
       mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     };
     const rb = (w, h, d, mat, r = .03) => new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
@@ -263,26 +275,36 @@ export class SoldierSystem {
       if (e.stagger > 0) { ctx.move(e, e.staggerDir.x * e.stagger * dt * 3, e.staggerDir.z * e.stagger * dt * 3); e.stagger = THREE.MathUtils.damp(e.stagger, 0, 8, dt); }
       _q.setFromAxisAngle(UP, Math.atan2(faceX, faceZ)); e.holder.quaternion.slerp(_q, 1 - Math.exp(-(see ? 9 : 5) * dt));
 
-      // animation layers: locomotion blend, crouch, aim, reload, head scan, flinch
+      // animation layers: locomotion blend, crouch, aim, reload, head scan, flinch.
+      // LOD: far or off-screen bots re-pose less often (the pose holds between updates).
+      const camD = ctx.cam ? Math.hypot(pos.x - ctx.cam.x, pos.z - ctx.cam.z) : 0;
+      const inView = !ctx.frustum || ctx.frustum.intersectsSphere(_sph.set(_v3.set(pos.x, 1, pos.z), 1.3));
+      const every = !inView ? (camD < 12 ? 2 : 5) : camD > 60 ? 3 : camD > 38 ? 2 : 1;
+      e.animAcc = (e.animAcc || 0) + dt; e.lodTick = (e.lodTick || 0) + 1;
+      const wantShadow = camD < (ctx.shadowDist || 45); if (e.shadowOn !== wantShadow) { e.shadowOn = wantShadow; for (const m of e.meshes) m.castShadow = wantShadow; }
       const w = e.weights, sp = e.speed;
-      const tw = sp < .3 ? { Idle: 1, Walk: 0, Run: 0 } : sp < 2.4 ? { Idle: 0, Walk: 1, Run: 0 } : { Idle: 0, Walk: 0, Run: 1 };
-      for (const k of ['Idle', 'Walk', 'Run']) { w[k] = THREE.MathUtils.damp(w[k], tw[k], 7, dt); e.act[k].setEffectiveWeight(w[k]); }
-      e.act.Walk.timeScale = Math.max(.6, sp / 1.45); e.act.Run.timeScale = Math.max(.7, sp / 3.9);
-      e.mixer.update(dt);
       e.crouchW = THREE.MathUtils.damp(e.crouchW, wantCrouch && sp < 1.5 ? 1 : 0, 6, dt);
-      if (e.crouchW > .01) { const c = e.crouchW; for (const sd of ['Left', 'Right']) { e.bones[sd + 'UpLeg'].rotateX(-.85 * c); e.bones[sd + 'Leg'].rotateX(1.35 * c); } e.bones.spine.rotateX(.22 * c); }
-      e.model.position.y = -.34 * e.crouchW;
       const wantAim = see && canShoot && dist < 40 ? 1 : 0;
       e.aim = THREE.MathUtils.damp(e.aim, wantAim, 7, dt);
-      if (e.aim > .02) this.applyAim(e, player);
       e.reloadW = THREE.MathUtils.damp(e.reloadW, e.reloadT > 0 ? 1 : 0, 8, dt);
-      if (e.reloadW > .02) { const r = e.reloadW, wob = Math.sin(e.t * 9) * .25; e.bones.arm.rotateX(.5 * r); e.bones.fore.rotateX(1.0 * r); e.bones.LeftArm.rotateX(-.5 * r); e.bones.LeftForeArm.rotateX((-1 + wob) * r); e.bones.head.rotateX(.25 * r); }
       const look = see ? 0 : Math.sin(e.t * .7 + e.phase) * .55 * (1 - e.aim);
       e.lookYaw = THREE.MathUtils.damp(e.lookYaw, look, 3, dt);
-      e.bones.neck.rotateY(e.lookYaw * .4); e.bones.head.rotateY(e.lookYaw * .6); e.bones.head.rotateX(Math.sin(e.t * 1.7 + e.phase) * .025);
-      if (e.flinch > .01) { e.bones.spine.rotateX(-e.flinch * .35); e.bones.spine.rotateZ(e.flinch * .15 * e.flinchSide); e.flinch = THREE.MathUtils.damp(e.flinch, 0, 9, dt); }
-      e.holder.updateMatrixWorld(true);
-      e.bones.head.getWorldPosition(_v2); e.holder.worldToLocal(_v2); e.headHit.position.copy(_v2).add(new THREE.Vector3(0, .1, .02));
+      e.model.position.y = -.34 * e.crouchW;
+      if (e.lodTick % every === 0) {
+        const adt = e.animAcc; e.animAcc = 0;
+        const tw = sp < .3 ? { Idle: 1, Walk: 0, Run: 0 } : sp < 2.4 ? { Idle: 0, Walk: 1, Run: 0 } : { Idle: 0, Walk: 0, Run: 1 };
+        for (const k of ['Idle', 'Walk', 'Run']) { w[k] = THREE.MathUtils.damp(w[k], tw[k], 7, adt); e.act[k].setEffectiveWeight(w[k]); }
+        e.act.Walk.timeScale = Math.max(.6, sp / 1.45); e.act.Run.timeScale = Math.max(.7, sp / 3.9);
+        e.mixer.update(adt);
+        if (e.crouchW > .01) { const c = e.crouchW; for (const sd of ['Left', 'Right']) { e.bones[sd + 'UpLeg'].rotateX(-.85 * c); e.bones[sd + 'Leg'].rotateX(1.35 * c); } e.bones.spine.rotateX(.22 * c); }
+        if (e.aim > .02) this.applyAim(e, player);
+        if (e.reloadW > .02) { const r = e.reloadW, wob = Math.sin(e.t * 9) * .25; e.bones.arm.rotateX(.5 * r); e.bones.fore.rotateX(1.0 * r); e.bones.LeftArm.rotateX(-.5 * r); e.bones.LeftForeArm.rotateX((-1 + wob) * r); e.bones.head.rotateX(.25 * r); }
+        e.bones.neck.rotateY(e.lookYaw * .4); e.bones.head.rotateY(e.lookYaw * .6); e.bones.head.rotateX(Math.sin(e.t * 1.7 + e.phase) * .025);
+        if (e.flinch > .01) { e.bones.spine.rotateX(-e.flinch * .35); e.bones.spine.rotateZ(e.flinch * .15 * e.flinchSide); }
+        e.holder.updateMatrixWorld(true);
+        e.bones.head.getWorldPosition(_v2); e.holder.worldToLocal(_v2); e.headHit.position.copy(_v2).add(_hOff);
+      }
+      if (e.flinch > .01) e.flinch = THREE.MathUtils.damp(e.flinch, 0, 9, dt);
       e.bodyHit.position.y = 1.12 - e.crouchW * .34; e.legHit.position.y = .47 - e.crouchW * .2; e.legHit.scale.y = 1 - e.crouchW * .35;
 
       // shooting: reaction delay, short bursts, accuracy from difficulty, distance and your movement

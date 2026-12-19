@@ -167,3 +167,8 @@ kbd{font:800 10px "Segoe UI",Arial;color:#0b1118;background:#dfe9f2;border-radiu
 .tb-l.ally{border-bottom-color:var(--ac)}
 .sb tr.ally .nm{color:#9fe6ff}
 .kf.ak .k{color:#9fe6ff}.kf.ak{border-right-color:rgba(89,220,255,.5)}
+#fps{left:20px!important;right:auto!important;top:250px!important;z-index:21}#fps small{display:block;font-weight:600;color:#cfe8f5;opacity:.85;margin-top:2px}
+#settings .card{width:min(1080px,95vw);max-height:94vh;overflow:auto;background:rgba(8,13,20,.94);border:1px solid rgba(255,255,255,.1);border-radius:0}
+#settings .setgrid{grid-template-columns:repeat(3,1fr)}#settings .crossprev{height:56px}
+#settings #s-resume{min-width:200px;font-weight:950;letter-spacing:4px;color:#06131c;background:linear-gradient(90deg,#59dcff,#9ef0ff);clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);border:0;padding:13px 28px;border-radius:0}
+@media (max-width:900px){#settings .setgrid{grid-template-columns:1fr 1fr}}

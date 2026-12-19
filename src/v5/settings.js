@@ -1,6 +1,6 @@
 // Player settings (saved in this browser) and the in-game settings panel (Esc).
 const KEY = 'ahmadx.settings.v1';
-export const DEFAULTS = { sens: 1.0, fov: 103, gfx: null, volume: .8, cross: { color: '#ffffff', size: 8, gap: 4, thick: 2, dot: false, dynamic: true }, fps: false, difficulty: 'Normal', volSfx: 1, volAmb: .6, volVoice: .9, volUi: .7 };
+export const DEFAULTS = { sens: 1.0, fov: 103, gfx: null, volume: .8, cross: { color: '#ffffff', size: 8, gap: 4, thick: 2, dot: false, dynamic: true }, fps: false, difficulty: 'Normal', adaptive: true, volSfx: 1, volAmb: .6, volVoice: .9, volUi: .7 };
 export function loadSettings() { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...DEFAULTS, ...s, cross: { ...DEFAULTS.cross, ...(s.cross || {}) } }; } catch { return structuredClone(DEFAULTS); } }
 export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
 
@@ -26,6 +26,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
     <label class="row"><input id="s-dot" type="checkbox"> Centre dot</label>
     <label class="row"><input id="s-dyn" type="checkbox"> Opens up while moving and firing</label>
     <label class="row"><input id="s-fps" type="checkbox"> Show FPS counter</label>
+    <label class="row"><input id="s-adapt" type="checkbox"> Adaptive resolution (keeps the frame rate smooth)</label>
   </div>
   <div class="crossprev"><div id="crossPreview" class="xhair"></div></div>
   <button id="s-resume">RESUME</button></div>`;
@@ -38,7 +39,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
     $('s-gfx').value = s.gfx; $('s-vol').value = s.volume; $('sv-vol').textContent = Math.round(s.volume * 100) + '%';
     for (const k of ['volSfx', 'volAmb', 'volVoice', 'volUi']) { $('s-' + k).value = s[k] ?? 1; $('sv-' + k).textContent = Math.round((s[k] ?? 1) * 100) + '%'; }
     $('s-size').value = s.cross.size; $('sv-size').textContent = s.cross.size; $('s-gap').value = s.cross.gap; $('sv-gap').textContent = s.cross.gap;
-    $('s-thick').value = s.cross.thick; $('sv-thick').textContent = s.cross.thick; $('s-dot').checked = s.cross.dot; $('s-dyn').checked = s.cross.dynamic; $('s-fps').checked = s.fps;
+    $('s-thick').value = s.cross.thick; $('sv-thick').textContent = s.cross.thick; $('s-dot').checked = s.cross.dot; $('s-dyn').checked = s.cross.dynamic; $('s-fps').checked = s.fps; $('s-adapt').checked = s.adaptive !== false;
     el.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === s.cross.color));
     drawCrosshair($('crossPreview'), s.cross, 0);
   };
@@ -55,6 +56,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
   $('s-dot').onchange = e => { s.cross.dot = e.target.checked; change(); };
   $('s-dyn').onchange = e => { s.cross.dynamic = e.target.checked; change(); };
   $('s-fps').onchange = e => { s.fps = e.target.checked; change(); };
+  $('s-adapt').onchange = e => { s.adaptive = e.target.checked; change(); };
   el.querySelectorAll('.sw').forEach(b => b.onclick = () => { s.cross.color = b.dataset.c; change(); });
   $('s-resume').onclick = () => onResume();
   sync();

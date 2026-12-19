@@ -61,8 +61,19 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Sound (`audio.js`): HRTF 3D positioning for gunshots and enemy footsteps, footsteps by surface (stone, metal, wood, sand), street echo, harbour ambience (sea swell, wind, gulls), announcer stings plus spoken lines where the browser has a voice, menu hover/click sounds, separate Master / Effects / Ambience / Announcer / Interface volumes.
 - QA flags (testing only): `?mode=tactical|dm|tdm|waves|practice`, `?sim=4` faster simulation, `?norender` logic-only runs.
 
-## Next
-- Phase 7: adaptive resolution, LOD, FPS counter, performance and bug pass.
+## Phase 7 — Performance and quality ✅ (Dec 19 2026)
+- Collision broad phase: colliders bucketed in a 4 m grid; bullets, line-of-sight and ability rays walk the grid (DDA) and movement queries only test nearby boxes. Verified identical results to the brute-force test on 600 random rays (`__ahmadx.rayCheck`).
+- Adaptive resolution (Settings, on by default): render scale moves between 60 % and 100 % of the preset to hold ~60 fps.
+- Shadows: the sun's shadow map is redrawn every 3rd frame on Low, every 2nd on Medium, every frame on High/Ultra; bots stop casting shadows beyond 22/32/45/70 m by preset.
+- Bot LOD: far (>38 m / >60 m) and off-screen bots re-pose every 2nd–5th frame; their logic still runs every frame. Bot gear is merged into one mesh per material (fewer draw calls).
+- Object pooling for impact smoke and tracers; bullet-hole decals capped per preset (40/60/80/120).
+- Presets now also set MSAA samples (Low none, Medium 2x, High/Ultra 4x).
+- FPS counter (Settings) now also shows frame time, render scale, draw calls and triangles.
+- Settings panel laid out in three columns so it fits a 720p screen.
+- Already in place from earlier phases: instanced windows/shutters/props, static geometry merged per material, textures generated in code at load (no downloads), map built after the menu paints, the soldier model loaded asynchronously.
+
+## Ideas for later
+- Spawn-protection timer in Deathmatch, bot use of abilities, a second map, crouch-walk animation clip, real recorded sounds if licensed packs are added.
 
 ## QA notes
 - Screenshots are taken with headless Chromium + SwiftShader (`?autostart&freeze&gfx=Low` QA flags; `window.__ahmadx.setView(x,y,z,yawDeg,pitchDeg)`).
