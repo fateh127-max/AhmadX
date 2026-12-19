@@ -8,17 +8,25 @@ export const WEAPONS = [
   { id: 'hornet', headMult: 2.5, legMult: .75, falloff: [15, 40, .7], pen: .5, speed: 1.0, pattern: 'smg', name: 'MV-11 Hornet', cls: 'Submachine gun', auto: true, rate: 70, damage: 20, mag: 32, reserve: 96, reload: 1900, range: 70, spread: .008, moveSpread: .015, kick: .007, sound: 'smg', slot: 'primary' },
   { id: 'breaker', headMult: 2.0, legMult: .8, falloff: [8, 25, .3], pen: .3, speed: .95, pattern: 'none', name: 'Breaker 12', cls: 'Pump shotgun', auto: false, rate: 850, damage: 18, pellets: 8, mag: 6, reserve: 24, reload: 500, range: 40, spread: .09, moveSpread: .02, kick: .05, sound: 'shotgun', slot: 'primary', pump: true, perShell: true },
   { id: 'bastion', headMult: 2.5, legMult: .85, falloff: [30, 60, .85], pen: 1.6, speed: .82, pattern: 'lmg', name: 'Bastion LMG', cls: 'Light machine gun', auto: true, rate: 85, damage: 28, mag: 75, reserve: 150, reload: 4000, range: 140, spread: .007, moveSpread: .04, kick: .01, sound: 'lmg', slot: 'primary' },
+  { id: 'sparrow', headMult: 3.2, legMult: .85, falloff: [30, 60, .85], pen: 1.0, speed: .95, pattern: 'rifleSoft', name: 'BR-3 Sparrow', cls: 'Burst rifle', auto: false, burst: 3, burstGap: 65, rate: 360, damage: 34, mag: 24, reserve: 72, reload: 2100, range: 140, spread: .003, moveSpread: .028, kick: .011, sound: 'burst', slot: 'primary' },
+  { id: 'falcon', headMult: 2.6, legMult: .85, falloff: [60, 120, .9], pen: 1.4, speed: .9, pattern: 'none', optic: 2.5, name: 'DM-14 Falcon', cls: 'Marksman rifle', auto: false, rate: 300, damage: 62, mag: 12, reserve: 36, reload: 2500, range: 220, spread: .0015, hipSpread: .025, moveSpread: .045, kick: .03, sound: 'dmr', slot: 'primary' },
+  { id: 'jackal', headMult: 2.4, legMult: .8, falloff: [12, 35, .65], pen: .4, speed: 1.0, pattern: 'smg', name: 'MP-6 Jackal', cls: 'Machine pistol', auto: true, rate: 65, damage: 17, mag: 24, reserve: 72, reload: 1700, range: 60, spread: .012, moveSpread: .015, kick: .008, sound: 'mpistol', slot: 'secondary' },
+  { id: 'thunder', headMult: 1, legMult: 1, falloff: [999, 999, 1], pen: 0, speed: .82, pattern: 'none', name: 'RL-9 Thunder', cls: 'Rocket launcher', auto: false, rate: 1200, damage: 160, splash: 5.5, rocket: true, mag: 1, reserve: 3, reload: 2800, range: 200, spread: .004, hipSpread: .02, moveSpread: .03, kick: .08, sound: 'rocket', slot: 'heavy' },
   { id: 'charge', headMult: 1, legMult: 1, falloff: [999, 999, 1], pen: 0, speed: .95, pattern: 'none', name: 'Breach Charge', cls: 'Objective', auto: false, rate: 200, damage: 0, mag: 0, reserve: 0, reload: 0, range: 0, spread: 0, moveSpread: 0, kick: 0, sound: 'melee', slot: 'device', melee: true, device: true },
   { id: 'tanto', headMult: 1, legMult: 1, falloff: [999, 999, 1], pen: 0, speed: 1.1, pattern: 'none', name: 'Tanto Blade', cls: 'Combat knife', auto: false, rate: 450, damage: 75, mag: 0, reserve: 0, reload: 0, range: 2.4, spread: 0, moveSpread: 0, kick: 0, sound: 'melee', slot: 'melee', melee: true },
 ];
 export const SHOP = {
   viper: { price: 0, cat: 'Sidearms', blurb: 'Reliable 15-round sidearm. Fast follow-up shots, free every round.' },
+  jackal: { price: 1000, cat: 'Sidearms', blurb: 'Fully automatic pistol. Shreds at close range, hard to control far away.' },
   brute: { price: 700, cat: 'Sidearms', blurb: 'Six heavy rounds. One headshot drops an unarmoured target at close range.' },
   hornet: { price: 1600, cat: 'SMG & Shotgun', blurb: 'Very fast fire and light handling. Accurate on the move up close.' },
   breaker: { price: 1800, cat: 'SMG & Shotgun', blurb: 'Pump-action, eight pellets. Wins every corner fight inside 8 metres.' },
   whisper: { price: 2800, cat: 'Rifles', blurb: 'Suppressed rifle. Quieter shots that enemies hear only up close.' },
+  sparrow: { price: 2500, cat: 'Rifles', blurb: 'Fires three-round bursts. Very accurate when you tap the trigger.' },
+  falcon: { price: 3600, cat: 'Rifles', blurb: 'Semi-automatic marksman rifle with a 2.5x scope. Two body shots or one headshot.' },
   talon: { price: 2900, cat: 'Rifles', blurb: 'All-round assault rifle with a learnable climb-then-sway pattern.' },
   bastion: { price: 3200, cat: 'Heavy', blurb: '75-round belt. Punches through wood, glass and thin metal.' },
+  thunder: { price: 3000, cat: 'Heavy', blurb: 'Shoulder-fired rocket with blast damage. The answer to helicopters and tanks.' },
   longshot: { price: 4700, cat: 'Heavy', blurb: 'Bolt-action sniper with 4x scope. Inaccurate unless scoped.' },
 };
 export const ARMOR = [{ id: 'light', name: 'Light vest', value: 25, price: 400 }, { id: 'heavy', name: 'Heavy vest', value: 50, price: 1000 }];

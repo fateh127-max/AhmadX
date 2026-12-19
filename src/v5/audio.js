@@ -1,6 +1,6 @@
 // Procedural audio (no audio files): weapons, 3D-positioned world sounds, surface footsteps,
 // harbour ambience, announcer and menu sounds, on separate volume buses.
-let ctx = null, noise = null, master = null, bus = {};
+let ctx = null, noise = null, master = null, bus = {}, verb = null, verbIn = null;
 const vol = { master: .8, sfx: 1, amb: .6, voice: .9, ui: .7 };
 let ambTheme = 'coast';
 export function setAmbienceTheme(t) { ambTheme = t; }
@@ -10,6 +10,10 @@ export function initAudio() {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC(); master = ctx.createGain(); master.connect(ctx.destination);
   for (const k of ['sfx', 'amb', 'voice', 'ui']) { bus[k] = ctx.createGain(); bus[k].connect(master); }
+  // generated room tail: a convolution reverb whose impulse is decaying filtered noise (longer and wetter by the sea, drier in the desert)
+  const len = ambTheme === 'desert' ? 1.5 : 2.2, n = Math.floor(ctx.sampleRate * len), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.35 - t * .25); d[i] = lp * Math.pow(1 - t, 3.2) * (i < ctx.sampleRate * .012 ? i / (ctx.sampleRate * .012) : 1); } }
+  verb = ctx.createConvolver(); verb.buffer = ir; verbIn = ctx.createGain(); verbIn.gain.value = ambTheme === 'desert' ? .55 : .8; verbIn.connect(verb); verb.connect(bus.sfx);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   applyVolumes(); startAmbience();
@@ -50,24 +54,65 @@ function tone(freq, dur, { type = 'sine', v = .15, out, delay = 0, to } = {}) {
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); o.connect(g); g.connect(out || bus.sfx); o.start(t); o.stop(t + dur + .05);
 }
 
+// Layered gunshot synthesis: a sharp crack, a filtered body, a low punch, the action cycling and a room/street tail.
+// Each weapon has its own recipe so they are told apart by ear.
 const SHOT = {
-  melee: { dur: .12, freq: 900, vol: .25, type: 'bandpass', q: 1.5 },
-  gun: { dur: .22, freq: 2400, vol: .7, thump: 140 },
-  rifle: { dur: .18, freq: 3200, vol: .6, thump: 120 },
-  shotgun: { dur: .4, freq: 1600, vol: .9, thump: 90 },
-  sniper: { dur: .55, freq: 2800, vol: 1, thump: 80 },
-  rocket: { dur: .6, freq: 700, vol: .7, thump: 60 },
-  silenced: { dur: .12, freq: 650, vol: .35, thump: 110, type: 'lowpass' },
-  revolver: { dur: .5, freq: 2200, vol: 1, thump: 90 },
-  smg: { dur: .14, freq: 3400, vol: .5, thump: 150 },
-  lmg: { dur: .22, freq: 2600, vol: .75, thump: 95 },
+  melee: { body: [900, .12, .25, 'bandpass', 1.5] },
+  gun: { crack: .5, body: [2400, .16, .7], punch: [150, .12, .7], mech: [3600, .05], tail: .35 },
+  rifle: { crack: .6, body: [2900, .14, .62], punch: [120, .13, .75], mech: [4200, .035], tail: .45 },
+  burst: { crack: .6, body: [3100, .12, .6], punch: [130, .11, .7], mech: [4600, .03], tail: .4 },
+  dmr: { crack: .8, body: [2500, .22, .8], punch: [95, .2, .9], mech: [3300, .06], tail: .6 },
+  shotgun: { crack: .5, body: [1500, .34, .9], punch: [80, .26, 1], tail: .6 },
+  sniper: { crack: 1, body: [2600, .45, 1], punch: [70, .32, 1], tail: .9 },
+  rocket: { body: [600, .7, .8, 'lowpass'], punch: [55, .5, 1], hiss: true, tail: .7 },
+  silenced: { body: [700, .1, .38, 'lowpass'], punch: [110, .07, .35], mech: [2800, .05], tail: .08 },
+  revolver: { crack: .9, body: [2100, .38, 1], punch: [85, .3, 1], tail: .7 },
+  smg: { crack: .4, body: [3400, .1, .5], punch: [160, .08, .55], mech: [5000, .03], tail: .3 },
+  mpistol: { crack: .4, body: [3700, .08, .46], punch: [170, .07, .5], mech: [5200, .025], tail: .25 },
+  lmg: { crack: .6, body: [2500, .18, .72], punch: [100, .15, .85], mech: [3400, .04], tail: .5 },
+  heli: { crack: .5, body: [2000, .1, .55], punch: [90, .09, .6], tail: .45 },
+  cannon: { crack: .7, body: [900, .9, 1.1, 'lowpass'], punch: [42, .8, 1.3], tail: 1.2 },
 };
-export function playShot(kind) { burst(SHOT[kind] || SHOT.gun); if (kind !== 'melee' && kind !== 'silenced') burst({ dur: .5, freq: 600, vol: .08, delay: .06 }); } // + short street echo
-// A shot fired somewhere in the world: positioned in 3D, duller with distance
-export function playShotAt(pos, dist, kind = 'gun') {
-  if (!ctx) return; const s = SHOT[kind] || SHOT.gun;
-  burst({ ...s, vol: s.vol * .9, freq: Math.max(500, s.freq - dist * 35), out: panner(pos) });
-  if (dist > 15) burst({ dur: .7, freq: 500, vol: Math.min(.12, dist * .003), delay: .05 + dist * .002 });
+function shotLayers(r, { vol = 1, out, far = 0 } = {}) {
+  if (!ctx) return;
+  const dest = out || bus.sfx, damp = Math.max(0, 1 - far / 140);           // distance takes the top end off
+  const jit = .94 + Math.random() * .12;
+  if (r.crack && far < 60) burst({ dur: .018, freq: 5200 * jit, vol: r.crack * vol * damp, type: 'highpass', q: .5, out: dest });
+  if (r.body) { const [f, d, v, type = 'bandpass', q = .8] = r.body; burst({ dur: d * (1 + far / 120), freq: Math.max(380, f * jit * (.35 + .65 * damp)), vol: v * vol, type, q, out: dest }); }
+  if (r.punch) { const [f, d, v] = r.punch; burst({ dur: d, freq: 260, vol: v * vol * .55 * (.5 + .5 * damp), type: 'lowpass', q: .7, thump: f * jit, out: dest }); }
+  if (r.mech && far < 25) { burst({ dur: .02, freq: r.mech[0], vol: .18 * vol, type: 'bandpass', q: 6, delay: r.mech[1], out: dest }); tone(r.mech[0] * .5, .03, { type: 'triangle', v: .03 * vol, delay: r.mech[1] + .01, out: dest }); }
+  if (r.hiss) burst({ dur: .9, freq: 2600, vol: .25 * vol, type: 'bandpass', q: .4, delay: .03, out: dest });
+  if (r.tail && verbIn) { // the same shot fed into the reverb, louder relative to the dry sound when far away
+    const g = ctx.createGain(); g.gain.value = r.tail * vol * (.6 + Math.min(1.2, far / 40)); g.connect(verbIn);
+    burst({ dur: .12, freq: 1600 * (.5 + .5 * damp), vol: 1, type: 'lowpass', q: .5, out: g }); setTimeout(() => g.disconnect(), 3000);
+  }
+}
+export function playShot(kind) { shotLayers(SHOT[kind] || SHOT.gun); }
+// A shot fired somewhere in the world: positioned in 3D, duller and more echoing with distance
+export function playShotAt(pos, dist, kind = 'gun') { if (!ctx) return; shotLayers(SHOT[kind] || SHOT.gun, { vol: .95, out: panner(pos), far: dist }); }
+export function playHeliGun(pos, dist) { if (ctx) shotLayers(SHOT.heli, { vol: .9, out: panner(pos), far: dist }); }
+export function playCannon(pos, dist) { if (ctx) shotLayers(SHOT.cannon, { vol: 1.2, out: panner(pos), far: dist * .5 }); }
+export function playRocketLaunch(pos, dist) { if (ctx) shotLayers(SHOT.rocket, { vol: .9, out: panner(pos), far: dist }); }
+// supersonic crack of a round passing close by
+export function playWhiz(pos) { if (!ctx) return; burst({ dur: .05, freq: 4200, vol: .35, type: 'highpass', q: .4, out: at3d(pos) }); tone(2600 + Math.random() * 900, .07, { type: 'sine', v: .05, to: 1400 }); }
+// Looping engine sounds for vehicles: rotor chop for the helicopter, diesel rumble and track clatter for the tank
+export function vehicleLoop(kind) {
+  if (!ctx) return null;
+  const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 8; p.maxDistance = 400; p.rolloffFactor = .9; p.connect(bus.sfx);
+  const out = ctx.createGain(); out.gain.value = 0; out.connect(p); out.gain.linearRampToValueAtTime(kind === 'heli' ? 1 : .8, ctx.currentTime + 2);
+  const nodes = [];
+  const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true; nodes.push(src);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = kind === 'heli' ? 520 : 260; f.Q.value = 1;
+  const am = ctx.createGain(); am.gain.value = .5; src.connect(f); f.connect(am); am.connect(out);
+  const lfo = ctx.createOscillator(); lfo.frequency.value = kind === 'heli' ? 17 : 9; const lg = ctx.createGain(); lg.gain.value = kind === 'heli' ? .5 : .2; lfo.connect(lg); lg.connect(am.gain); nodes.push(lfo);
+  const hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = kind === 'heli' ? 92 : 46; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = kind === 'heli' ? 400 : 180; const hg = ctx.createGain(); hg.gain.value = kind === 'heli' ? .06 : .14; hum.connect(hf); hf.connect(hg); hg.connect(out); nodes.push(hum);
+  let clank = null; if (kind === 'tank') { clank = ctx.createGain(); clank.gain.value = 0; const c = ctx.createBufferSource(); c.buffer = noise; c.loop = true; const cf = ctx.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = 1900; cf.Q.value = 3; const cl = ctx.createOscillator(); cl.type = 'square'; cl.frequency.value = 11; const cg = ctx.createGain(); cg.gain.value = .5; cl.connect(cg); cg.connect(clank.gain); c.connect(cf); cf.connect(clank); clank.connect(out); nodes.push(c, cl); }
+  for (const n of nodes) n.start();
+  return {
+    at(pos) { if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z); },
+    speed(k) { if (clank) clank.gain.value = .06 * k; hum.frequency.value = 46 + k * 18; },
+    stop() { try { out.gain.linearRampToValueAtTime(0, ctx.currentTime + .6); setTimeout(() => { for (const n of nodes) try { n.stop(); } catch (_) { } p.disconnect(); }, 800); } catch (_) { } },
+  };
 }
 export function playEnemyShot(dist) { const v = Math.max(.05, .55 - dist * .02); burst({ dur: .2, freq: 2000 - dist * 30, vol: v, thump: 130 }); }
 // Footsteps by surface: stone, metal, wood, sand
@@ -78,7 +123,13 @@ export function playStep(surface = 'stone', at) {
   if (s.ring) tone(s.ring * (.95 + Math.random() * .1), .09, { type: 'triangle', v: .02 * (at ? 2 : 1), out });
 }
 export function playLand(v) { burst({ dur: .12, freq: 400, vol: Math.min(.3, v * .03), thump: 70 }); }
-export function playExplosion(dist) { const v = Math.max(.15, 1.1 - dist * .02); burst({ dur: 1.4, freq: 500, vol: v, thump: 55 }); burst({ dur: .5, freq: 3000, vol: v * .3, delay: .02 }); }
+export function playExplosion(dist) {
+  const v = Math.max(.15, 1.1 - dist * .02);
+  burst({ dur: .03, freq: 3000, vol: v * .6, type: 'highpass', q: .5 });                       // initial crack
+  burst({ dur: 1.6, freq: 420, vol: v, thump: 48 }); burst({ dur: .6, freq: 2600, vol: v * .25, delay: .02 });
+  burst({ dur: 2.4, freq: 900, vol: v * .12, type: 'bandpass', q: .4, delay: .25 });          // debris rattle
+  if (verbIn) { const g = ctx.createGain(); g.gain.value = 1.4; g.connect(verbIn); burst({ dur: .3, freq: 900, vol: v, out: g }); setTimeout(() => g.disconnect(), 4000); }
+}
 export function playHit() { burst({ dur: .05, freq: 1200, vol: .15, type: 'bandpass', q: 3 }); }
 export function playClick(freq = 1400) { burst({ dur: .04, freq, vol: .22, type: 'bandpass', q: 6 }); burst({ dur: .03, freq: freq * 1.8, vol: .12, type: 'bandpass', q: 8, delay: .025 }); }
 export function playSwitch() { burst({ dur: .18, freq: 900, vol: .12, type: 'lowpass', q: .4 }); burst({ dur: .05, freq: 2200, vol: .1, type: 'bandpass', q: 5, delay: .16 }); }

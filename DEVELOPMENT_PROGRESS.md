@@ -101,3 +101,15 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Map picker on the Play screen (Solenne Bay / Qasr Dunes). The choice is saved; switching reloads the page to build the other map.
 - Sites, bot hold points, minimap labels and spawn points now come from the map itself.
 - QA: `?map=qasr`, `window.__ahmadx.navCheck()` lists any key point that is blocked or unreachable.
+
+## Update — vehicles, new weapons, sound and graphics
+
+- **Vehicles** (`src/v5/vehicles.js`, original models):
+  - Attack helicopter: flies in, circles the map, then holds at range to strafe with its chin gun and fire rocket pairs. Crashes in a spiral when destroyed and leaves a smoking wreck.
+  - Tank: drives on wide streets toward the player (its own path grid ignores small props it would roll over), aims its turret, fires its main gun under 46 m and bursts its machine gun under 38 m. Blocks the player like a wall.
+  - Wave Assault: helicopter on waves 3 and 6, tank on waves 5 and 7, both on wave 8. A rocket launcher is handed to the player in slot 5 for those waves. Practice Range has both as passive targets that respawn.
+  - Damage: bullets do little to the tank, more to the helicopter; rockets do most. Kill rewards +500/+700 score and credits.
+- **New weapons**: BR-3 Sparrow burst rifle (3-round burst), DM-14 Falcon marksman rifle (2.5x scope, no overlay), MP-6 Jackal machine pistol, RL-9 Thunder rocket launcher (new heavy slot, key 5, blast damage, back-blast smoke). All with original first-person models, icons and shop entries.
+- **Sound**: layered gunshot synthesis per weapon (crack, body, punch, action, reverb tail), a generated convolution reverb per map, distance damping, near-miss cracks, helicopter rotor and tank engine/track loops, cannon and rocket sounds, bigger explosions with debris rattle.
+- **Graphics**: sharpen, slight lens fringing and film grain in the grade (warmer on Qasr Dunes), glowing tracer streaks, fireballs, ground shockwave rings, scorch marks, flying debris, muzzle smoke.
+- QA hooks: `vehicles`, `lookAt()`, `give(id)`, `fire()`, `setWave(n)`.

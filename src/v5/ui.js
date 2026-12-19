@@ -59,7 +59,7 @@ export class UI {
       </section>
       <section data-p="controls"><h2>Controls</h2><div class="keys">${[
         ['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim / scope'], ['Space', 'Jump'], ['Shift', 'Walk silently'], ['Ctrl / C', 'Crouch'], ['R', 'Reload'],
-        ['1 / 2 / 3', 'Primary / secondary / knife'], ['4', 'Charge (attackers, Tactical)'], ['Q / E', 'Operator abilities'], ['F (hold)', 'Defuse the charge'], ['Mouse wheel', 'Switch weapon'], ['G', 'Drop weapon'], ['F', 'Pick up weapon'], ['B', 'Buy menu'], ['H', 'Healing drink'], ['V', 'Inspect weapon'], ['Tab', 'Scoreboard'], ['Esc', 'Pause and settings']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div></section>
+        ['1 / 2 / 3', 'Primary / secondary / knife'], ['4', 'Charge (attackers, Tactical)'], ['5', 'Rocket launcher'], ['Q / E', 'Operator abilities'], ['F (hold)', 'Defuse the charge'], ['Mouse wheel', 'Switch weapon'], ['G', 'Drop weapon'], ['F', 'Pick up weapon'], ['B', 'Buy menu'], ['H', 'Healing drink'], ['V', 'Inspect weapon'], ['Tab', 'Scoreboard'], ['Esc', 'Pause and settings']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div></section>
     </div></div>`;
   }
   bindMenu() {

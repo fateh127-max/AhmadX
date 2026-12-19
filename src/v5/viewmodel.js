@@ -283,7 +283,97 @@ function buildCharge(M) {
   return { group: g, muzzle, eject: null, mag: null, parts, rightHand, leftHand, hip: new THREE.Vector3(0.05, -0.2, -0.5), aim: null };
 }
 
-const BUILDERS = { charge: buildCharge, talon: M => buildTalon(M, false), whisper: M => buildTalon(M, true), longshot: buildLongshot, viper: buildViper, brute: buildBrute, hornet: buildHornet, breaker: buildBreaker, bastion: buildBastion, tanto: buildTanto };
+
+function buildSparrow(M) { // burst rifle: compact, monolithic upper with an integrated optic
+  const g = new THREE.Group(), parts = {};
+  g.add(ext([[.13, .028], [.13, .076], [-.3, .076], [-.33, .06], [-.33, .028]], .058, M.polyGrey, { bevel: .007 }));       // upper and handguard in one piece
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) g.add(box(.002, .016, .028, M.dark, s * .03, .05, -.14 - i * .038)); // vents
+  g.add(box(.06, .006, .3, M.accent, 0, .03, -.12));
+  g.add(ext([[.1, .03], [.1, -.012], [.06, -.028], [-.03, -.028], [-.07, -.012], [-.07, .03]], .052, M.poly, { bevel: .005 }));
+  g.add(cyl(.012, .12, M.steel, -.39, .052)); g.add(rbox(.03, .03, .07, M.steel, 0, .052, -.47, .006));
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) g.add(box(.004, .014, .012, M.dark, s * .015, .052, -.455 - i * .016));
+  g.add(box(.004, .012, .04, M.dark, .03, .056, -.02));
+  rail(g, -.28, .12, .08, M); redDot(g, -.04, .088, M, true);
+  g.add(ext([[.045, -.02], [.085, -.02], [.12, -.12], [.085, -.13], [.06, -.03]], .034, M.poly, { bevel: .006 }));
+  triggerGroup(g, .0, .0, M);
+  const vg = box(.02, .065, .024, M.poly, 0, -.035, -.24); vg.rotation.x = -.2; g.add(vg);
+  const mag = new THREE.Group(); mag.add(ext([[-.02, .0], [-.072, .0], [-.08, -.075], [-.094, -.16], [-.05, -.168], [-.036, -.085]], .03, M.poly, { bevel: .004 }));
+  for (let i = 0; i < 3; i++) mag.add(box(.032, .004, .03, M.accent, 0, -.04 - i * .035, -.058 - i * .008)); mag.position.set(0, -.026, 0); g.add(mag);
+  g.add(ext([[.13, .072], [.32, .066], [.33, -.05], [.29, -.058], [.2, .0], [.13, .03]], .048, M.polyGrey, { bevel: .008, holes: [[[.2, .05], [.28, .05], [.28, .005], [.23, .02]]] }));
+  g.add(box(.05, .12, .016, M.rubber, 0, .005, .335));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, .052, -.51); g.add(muzzle);
+  const eject = new THREE.Object3D(); eject.position.set(.03, .056, -.02); g.add(eject);
+  const rightHand = makeHand(M, { side: 1, sleeveDir: [.35, -.55, .75] }); rightHand.position.set(.001, -.07, .088); rightHand.rotation.x = .35; g.add(rightHand);
+  const leftHand = makeHand(M, { side: -1, r: .014, sleeveDir: [-.6, -.55, .55] }); leftHand.position.set(0, -.04, -.245); leftHand.rotation.x = -.2; g.add(leftHand);
+  return { group: g, muzzle, eject, mag, parts, rightHand, leftHand, hip: new THREE.Vector3(0.162, -0.17, -0.6), aim: new THREE.Vector3(0, -.1255, -0.47) };
+}
+
+function buildFalcon(M) { // marksman rifle: long free-floated barrel, wooden furniture, low-power scope
+  const g = new THREE.Group(), parts = {};
+  g.add(ext([[.12, .028], [.12, .072], [-.22, .072], [-.22, .028]], .056, M.steel, { bevel: .005 }));
+  g.add(ext([[-.22, .07], [-.22, .012], [-.56, .012], [-.56, .07]], .056, M.wood, { bevel: .008 }));
+  g.add(cyl(.013, .3, M.steel, -.7, .05)); g.add(rbox(.036, .036, .08, M.steel, 0, .05, -.87, .008));
+  for (let i = 0; i < 2; i++) for (const s of [-1, 1]) g.add(box(.004, .02, .014, M.dark, s * .018, .05, -.855 - i * .024));
+  g.add(ext([[.1, .03], [.1, -.012], [.07, -.026], [-.02, -.026], [-.06, -.016], [-.078, .004], [-.078, .03]], .05, M.steel, { bevel: .005 }));
+  g.add(box(.004, .012, .045, M.dark, .029, .053, -.02));
+  // 2.5x scope
+  g.add(cyl(.017, .24, M.poly, -.04, .128, 0, 18)); g.add(cyl(.028, .07, M.poly, -.19, .128, 0, 18, .018)); g.add(cyl(.024, .05, M.poly, .1, .128, 0, 18));
+  g.add(cyl(.024, .004, M.lens, -.226, .128, 0, 18)); g.add(cyl(.02, .004, M.lens, .127, .128, 0, 18));
+  for (const z of [-.1, .03]) g.add(rbox(.03, .05, .02, M.steel, 0, .1, z, .004));
+  { const t = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .022, 12), M.poly); t.position.set(0, .15, -.04); g.add(t); }
+  g.add(ext([[.045, -.02], [.085, -.02], [.12, -.12], [.085, -.13], [.06, -.03]], .034, M.wood, { bevel: .006 }));
+  triggerGroup(g, .0, .0, M);
+  const mag = new THREE.Group(); mag.add(rbox(.032, .085, .07, M.poly, 0, -.07, -.06, .005)); g.add(mag);
+  g.add(ext([[.12, .07], [.4, .056], [.41, -.07], [.36, -.08], [.2, -.02], [.12, .01]], .046, M.wood, { bevel: .008 }));
+  g.add(box(.048, .13, .016, M.rubber, 0, -.005, .415)); g.add(box(.03, .018, .12, M.wood, 0, .08, .3));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, .05, -.92); g.add(muzzle);
+  const eject = new THREE.Object3D(); eject.position.set(.03, .055, -.02); g.add(eject);
+  const rightHand = makeHand(M, { side: 1, sleeveDir: [.35, -.55, .75] }); rightHand.position.set(.001, -.07, .088); rightHand.rotation.x = .35; g.add(rightHand);
+  const leftHand = makeHand(M, { side: -1, r: .03, sleeveDir: [-.6, -.5, .6] }); leftHand.position.set(0, .04, -.36); leftHand.rotation.set(Math.PI / 2, 0, -Math.PI / 2); g.add(leftHand);
+  return { group: g, muzzle, eject, mag, parts, rightHand, leftHand, hip: new THREE.Vector3(0.166, -0.19, -0.64), aim: new THREE.Vector3(0, -.128, -0.36) };
+}
+
+function buildJackal(M) { // machine pistol: extended magazine, compensator, folding front grip
+  const g = new THREE.Group(), parts = {};
+  const slide = new THREE.Group();
+  slide.add(ext([[.07, .034], [.07, .074], [-.12, .074], [-.128, .062], [-.126, .034]], .031, M.polyGrey, { bevel: .003 }));
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) slide.add(box(.002, .028, .003, M.dark, s * .016, .055, .04 + i * .007));
+  slide.add(box(.004, .012, .03, M.dark, .016, .062, -.02));
+  slide.add(box(.004, .008, .006, M.accent, 0, .081, -.11)); slide.add(box(.018, .008, .008, M.steel, 0, .081, .06));
+  g.add(slide); parts.slide = slide;
+  g.add(rbox(.032, .03, .05, M.steel, 0, .056, -.15, .005)); for (const s of [-1, 1]) g.add(box(.004, .008, .02, M.dark, s * .016, .066, -.15));
+  g.add(ext([[.055, .036], [-.12, .036], [-.12, .02], [-.04, .016], [.0, .0], [.05, .01]], .029, M.poly, { bevel: .003 }));
+  g.add(ext([[.012, .018], [.062, .026], [.086, -.088], [.042, -.098], [.018, -.03]], .03, M.poly, { bevel: .005 }));
+  triggerGroup(g, -.01, .018, M);
+  const fg = box(.016, .055, .02, M.poly, 0, -.005, -.09); fg.rotation.x = -.25; g.add(fg);
+  const mag = new THREE.Group(); mag.add(ext([[.04, -.09], [.076, -.084], [.094, -.2], [.058, -.206]], .024, M.poly, { bevel: .003 })); mag.add(box(.026, .01, .044, M.accent, 0, -.205, .076)); g.add(mag);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, .056, -.18); g.add(muzzle);
+  const eject = new THREE.Object3D(); eject.position.set(.02, .062, -.02); g.add(eject);
+  const rightHand = makeHand(M, { side: 1, sleeveDir: [.3, -.5, .8] }); rightHand.position.set(.002, -.035, .045); rightHand.rotation.x = .3; g.add(rightHand);
+  const leftHand = makeHand(M, { side: -1, r: .012, sleeveDir: [-.55, -.5, .65] }); leftHand.position.set(0, -.02, -.092); leftHand.rotation.x = -.25; g.add(leftHand);
+  return { group: g, muzzle, eject, mag, parts, rightHand, leftHand, hip: new THREE.Vector3(0.14, -0.155, -0.56), aim: new THREE.Vector3(0, -.085, -0.55) };
+}
+
+function buildThunder(M) { // shoulder rocket launcher: one reloadable rocket, side-mounted reflex sight
+  const g = new THREE.Group(), parts = {};
+  g.add(cyl(.056, 1.05, M.polyOlive, -.2, .06, 0, 24));
+  g.add(cyl(.064, .09, M.poly, -.72, .06, 0, 24)); g.add(cyl(.07, .1, M.poly, .33, .06, 0, 24, .058));
+  for (const z of [-.45, -.05, .18]) g.add(cyl(.06, .025, M.steel, z, .06, 0, 24));
+  g.add(box(.006, .04, .3, M.dark, .056, .06, -.2)); g.add(box(.08, .012, .5, M.poly, 0, .118, -.2));
+  { const sg = new THREE.Group(); sg.add(rbox(.036, .05, .06, M.poly, 0, 0, 0, .006)); const lens = new THREE.Mesh(new THREE.PlaneGeometry(.026, .03), new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: .2, roughness: 0, metalness: .5 })); lens.position.set(0, .01, -.031); sg.add(lens); const dot = new THREE.Mesh(new THREE.CircleGeometry(.0016, 10), M.dot); dot.position.set(0, .01, -.03); sg.add(dot); sg.position.set(-.085, .115, -.06); g.add(sg); }
+  g.add(box(.03, .012, .07, M.steel, -.058, .1, -.06));
+  g.add(ext([[.045, .0], [.085, .0], [.12, -.11], [.085, -.12], [.06, -.01]], .034, M.poly, { bevel: .006 })); triggerGroup(g, .01, .01, M);
+  g.add(box(.03, .02, .1, M.poly, 0, .0, .04));
+  const fgrip = box(.024, .085, .03, M.poly, 0, -.03, -.3); g.add(fgrip);
+  const warhead = new THREE.Group(); { const cone = new THREE.Mesh(new THREE.ConeGeometry(.045, .14, 18), M.polyOlive); cone.rotation.x = -Math.PI / 2; cone.position.z = -.84; warhead.add(cone); warhead.add(cyl(.04, .05, M.steel, -.76, 0, 0, 18)); }
+  warhead.position.y = .06; g.add(warhead); parts.warhead = warhead;
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, .06, -.8); g.add(muzzle);
+  const rightHand = makeHand(M, { side: 1, sleeveDir: [.35, -.55, .75] }); rightHand.position.set(.001, -.05, .088); rightHand.rotation.x = .35; g.add(rightHand);
+  const leftHand = makeHand(M, { side: -1, r: .016, sleeveDir: [-.6, -.55, .55] }); leftHand.position.set(0, -.045, -.3); g.add(leftHand);
+  return { group: g, muzzle, eject: null, mag: null, parts, rightHand, leftHand, hip: new THREE.Vector3(0.235, -0.2, -0.66), aim: new THREE.Vector3(.085, -.125, -0.5) };
+}
+
+const BUILDERS = { sparrow: buildSparrow, falcon: buildFalcon, jackal: buildJackal, thunder: buildThunder, charge: buildCharge, talon: M => buildTalon(M, false), whisper: M => buildTalon(M, true), longshot: buildLongshot, viper: buildViper, brute: buildBrute, hornet: buildHornet, breaker: buildBreaker, bastion: buildBastion, tanto: buildTanto };
 
 // ---------- animator ----------
 export class ViewModel {
