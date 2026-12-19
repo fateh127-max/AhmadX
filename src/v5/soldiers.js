@@ -59,8 +59,9 @@ export class SoldierSystem {
 
     // Hit volumes (invisible): head sphere follows the head bone, body capsule follows the hips height
     const headHit = new THREE.Mesh(new THREE.SphereGeometry(.15, 8, 6), hitMat); headHit.userData.part = 'head';
-    const bodyHit = new THREE.Mesh(new THREE.CapsuleGeometry(.3, .75, 2, 8), hitMat); bodyHit.userData.part = 'body'; bodyHit.position.y = .85;
-    holder.add(headHit, bodyHit);
+    const bodyHit = new THREE.Mesh(new THREE.CapsuleGeometry(.27, .28, 2, 8), hitMat); bodyHit.userData.part = 'body'; bodyHit.position.y = 1.12;
+    const legHit = new THREE.Mesh(new THREE.CapsuleGeometry(.22, .5, 2, 8), hitMat); legHit.userData.part = 'leg'; legHit.position.y = .47;
+    holder.add(headHit, bodyHit, legHit);
 
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, color: 0xffd28a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     flash.scale.setScalar(.35); gun.userData.muzzle.add(flash);
@@ -73,12 +74,12 @@ export class SoldierSystem {
       mode: 'fight', usedCover: false, spotT: 0, reaction: .35 + Math.random() * .55, burstLeft: 0, t: 0, phase: Math.random() * 6,
       lookYaw: 0, flinchSide: 0, stagger: 0, staggerDir: new THREE.Vector3(), pref: Math.random() * 4,
     };
-    headHit.userData.enemy = bodyHit.userData.enemy = e;
-    holder.traverse(o => { if (o.isMesh && o !== headHit && o !== bodyHit) o.userData.enemy = e; });
+    headHit.userData.enemy = bodyHit.userData.enemy = legHit.userData.enemy = e; e.legHit = legHit;
+    holder.traverse(o => { if (o.isMesh && o !== headHit && o !== bodyHit && o !== legHit) o.userData.enemy = e; });
     this.scene.add(holder); this.list.push(e); return e;
   }
 
-  hitMeshes() { const out = []; for (const e of this.list) out.push(e.headHit, e.bodyHit); return out; }
+  hitMeshes() { const out = []; for (const e of this.list) out.push(e.headHit, e.bodyHit, e.legHit); return out; }
 
   clear() { for (const e of [...this.list, ...this.corpses]) this.scene.remove(e.holder); this.list.length = 0; this.corpses.length = 0; }
 

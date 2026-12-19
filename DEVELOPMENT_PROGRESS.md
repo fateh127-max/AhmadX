@@ -24,8 +24,17 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Viewmodel drawn with its own fixed-FOV camera on top of the scene.
 - Number keys 1–9 select weapons for now; Phase 3/5 will move to primary / secondary / knife slots with the buy menu.
 
+## Phase 3 — Shooting mechanics and movement ✅ (Dec 19 2026)
+- Per-weapon recoil patterns (`PATTERNS` in `weapondefs.js`): bullets climb and sway shot by shot, the view follows part of it, and the pattern resets after a short pause; first-shot accuracy bonus.
+- Spread from movement, jumping and crouching; aim-down-sights tightens spread; sniper is accurate only when scoped.
+- Damage: per-weapon head multiplier, body, and new leg hitbox with reduced damage; distance falloff per weapon.
+- Wall penetration by material: wood, glass, thin metal, sandbags and thin plaster can be shot through (thickness vs weapon power, damage loss, exit holes); concrete, stone and containers stop bullets. Bots still never shoot through walls.
+- Sniper scope overlay with ~4x zoom and lower scoped sensitivity; ADS zoom 1.3x for other guns.
+- Movement: Shift walks silently, Ctrl (or C) crouches with smooth height change and can't stand up under a ceiling; speed depends on the equipped weapon; footsteps only when running.
+- Settings panel (Esc): mouse sensitivity, horizontal FOV, graphics preset, master volume, crosshair colour/length/gap/thickness/centre dot/dynamic, FPS counter. Saved in the browser.
+- Dynamic crosshair that opens with spread; hit marker; kill / headshot banner.
+
 ## Next
-- Phase 3: per-weapon recoil patterns, first-shot accuracy, movement inaccuracy, damage falloff, body/leg damage, wall penetration by material, crouch, silent walk, ADS and sniper scope, sensitivity/FOV settings.
 - Phase 4: enemy shoot/reload/crouch/death animations, patrol, hearing, peeking, flanking, difficulty levels.
 - Phase 5: main menu, settings, HUD (armor, minimap, round timer, kill feed, scoreboard), buy menu.
 - Phase 6: practice range, deathmatch, team deathmatch, 5v5 plant/defuse with economy, abilities, spatial audio.

@@ -7,3 +7,18 @@ button:disabled{opacity:.55;cursor:wait}
 #hitmark:after{height:2px;width:30px;top:14px;background:linear-gradient(90deg,#fff 0 30%,transparent 30% 70%,#fff 70%)}
 #hitmark.head:before{background:linear-gradient(#ff4d4d 0 30%,transparent 30% 70%,#ff4d4d 70%)}
 #hitmark.head:after{background:linear-gradient(90deg,#ff4d4d 0 30%,transparent 30% 70%,#ff4d4d 70%)}
+#cross{width:0;height:0}#cross:before,#cross:after{display:none}
+.xhair{position:absolute;left:50%;top:50%;width:0;height:0}.xhair i{position:absolute;box-shadow:0 0 2px rgba(0,0,0,.8)}
+.settings{z-index:30}.settings.hidden,.hidden{display:none!important}.logo.small{font-size:30px;letter-spacing:-1px;margin-bottom:14px}
+.setgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin-bottom:14px}.setgrid label{display:flex;flex-direction:column;gap:6px;color:#c9d5e3;font-size:13px}
+.setgrid label b{color:#59dcff;font-weight:800;margin-left:6px}.setgrid label.row{flex-direction:row;align-items:center;gap:8px}
+.setgrid select{background:#151e2a;color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:7px}
+.setgrid input[type=range]{accent-color:#59dcff}.sub2{grid-column:1/-1;color:#8aa0b6;font-size:11px;letter-spacing:1.5px;margin-top:6px}
+.swatches{display:flex;gap:6px}.sw{width:24px;height:24px;padding:0;border-radius:6px;border:2px solid transparent}.sw.on{border-color:#fff}
+.crossprev{position:relative;height:70px;border-radius:12px;background:linear-gradient(135deg,#5d7d95,#c4a57c);margin-bottom:14px}
+#scope{position:fixed;inset:0;pointer-events:none;display:none;background:radial-gradient(circle at 50% 50%,transparent 0 34vh,#000 34.3vh)}
+#scope:before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.85)}#scope:after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(0,0,0,.85)}
+#scope .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ff3a2a}
+#fps{position:fixed;right:18px;top:70px;font:700 12px Inter,Arial;color:#9ff3a0;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:8px;display:none}
+#killbanner{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);font-weight:950;font-size:20px;letter-spacing:2px;color:#fff;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .15s}
+#killbanner.head{color:#ff5a5a}

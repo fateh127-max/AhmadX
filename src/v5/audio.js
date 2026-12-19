@@ -4,7 +4,7 @@ let ctx = null, noise = null, master = null;
 export function initAudio() {
   if (ctx) { ctx.resume?.(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  ctx = new AC(); master = ctx.createGain(); master.gain.value = .55; master.connect(ctx.destination);
+  ctx = new AC(); master = ctx.createGain(); master.gain.value = .7 * volume; master.connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
@@ -44,3 +44,5 @@ export function playHit() { burst({ dur: .05, freq: 1200, vol: .15, type: 'bandp
 export function playClick(freq = 1400) { burst({ dur: .04, freq, vol: .22, type: 'bandpass', q: 6 }); burst({ dur: .03, freq: freq * 1.8, vol: .12, type: 'bandpass', q: 8, delay: .025 }); }
 export function playSwitch() { burst({ dur: .18, freq: 900, vol: .12, type: 'lowpass', q: .4 }); burst({ dur: .05, freq: 2200, vol: .1, type: 'bandpass', q: 5, delay: .16 }); }
 export function playKill(head) { if (!ctx) return; const t = ctx.currentTime; const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(head ? 1400 : 900, t); o.frequency.exponentialRampToValueAtTime(head ? 2200 : 1300, t + .08); g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(g); g.connect(master); o.start(t); o.stop(t + .2); }
+let volume = .8;
+export function setVolume(v) { volume = v; if (master) master.gain.value = .7 * v; }
