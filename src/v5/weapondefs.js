@@ -10,6 +10,17 @@ export const WEAPONS = [
   { id: 'bastion', headMult: 2.5, legMult: .85, falloff: [30, 60, .85], pen: 1.6, speed: .82, pattern: 'lmg', name: 'Bastion LMG', cls: 'Light machine gun', auto: true, rate: 85, damage: 28, mag: 75, reserve: 150, reload: 4000, range: 140, spread: .007, moveSpread: .04, kick: .01, sound: 'lmg', slot: 'primary' },
   { id: 'tanto', headMult: 1, legMult: 1, falloff: [999, 999, 1], pen: 0, speed: 1.1, pattern: 'none', name: 'Tanto Blade', cls: 'Combat knife', auto: false, rate: 450, damage: 75, mag: 0, reserve: 0, reload: 0, range: 2.4, spread: 0, moveSpread: 0, kick: 0, sound: 'melee', slot: 'melee', melee: true },
 ];
+export const SHOP = {
+  viper: { price: 0, cat: 'Sidearms', blurb: 'Reliable 15-round sidearm. Fast follow-up shots, free every round.' },
+  brute: { price: 700, cat: 'Sidearms', blurb: 'Six heavy rounds. One headshot drops an unarmoured target at close range.' },
+  hornet: { price: 1600, cat: 'SMG & Shotgun', blurb: 'Very fast fire and light handling. Accurate on the move up close.' },
+  breaker: { price: 1800, cat: 'SMG & Shotgun', blurb: 'Pump-action, eight pellets. Wins every corner fight inside 8 metres.' },
+  whisper: { price: 2800, cat: 'Rifles', blurb: 'Suppressed rifle. Quieter shots that enemies hear only up close.' },
+  talon: { price: 2900, cat: 'Rifles', blurb: 'All-round assault rifle with a learnable climb-then-sway pattern.' },
+  bastion: { price: 3200, cat: 'Heavy', blurb: '75-round belt. Punches through wood, glass and thin metal.' },
+  longshot: { price: 4700, cat: 'Heavy', blurb: 'Bolt-action sniper with 4x scope. Inaccurate unless scoped.' },
+};
+export const ARMOR = [{ id: 'light', name: 'Light vest', value: 25, price: 400 }, { id: 'heavy', name: 'Heavy vest', value: 50, price: 1000 }];
 export function freshLoadout() { return WEAPONS.map(w => ({ ...w, ammo: w.mag, res: w.reserve })); }
 
 // Recoil patterns: per-shot [yaw, pitch] kicks in radians (bullets follow them; the view follows part way).

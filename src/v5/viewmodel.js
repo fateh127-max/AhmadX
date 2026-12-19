@@ -404,3 +404,37 @@ export class ViewModel {
     for (let i = this.mags.length - 1; i >= 0; i--) { const c = this.mags[i]; c.life -= dt; c.v.y -= 3 * dt; c.m.position.addScaledVector(c.v, dt * .5); c.m.rotation.x += dt * 2; if (c.life <= 0) { c.m.parent.remove(c.m); this.mags.splice(i, 1); } }
   }
 }
+
+// Weapon model without hands, for icons and weapons lying in the world.
+export function buildWeaponModel(id) {
+  const m = BUILDERS[id](mats());
+  for (const h of [m.rightHand, m.leftHand]) if (h) h.parent?.remove(h);
+  return m.group;
+}
+
+// Renders each weapon side-on as a white silhouette (PNG data URL) so the HUD and buy menu use the real models.
+export function weaponIcons(renderer, ids, w = 256, h = 96) {
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 10);
+  scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), buf = new Uint8Array(w * h * 4);
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const ctx = canvas.getContext('2d');
+  const prevTarget = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+  const prevTone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+  const out = {};
+  for (const id of ids) {
+    const g = buildWeaponModel(id); // viewed from +X, the barrel (-Z) points to screen right
+    const holder = new THREE.Group(); holder.add(g); scene.add(holder);
+    holder.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(holder), c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3());
+    const half = Math.max(s.z / 2 * h / w, s.y / 2) * 1.08;
+    cam.left = -half * w / h; cam.right = half * w / h; cam.top = half; cam.bottom = -half; cam.position.set(c.x + 3, c.y, c.z); cam.lookAt(c); cam.updateProjectionMatrix();
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) img.data.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); // flip
+    ctx.clearRect(0, 0, w, h); ctx.putImageData(img, 0, 0); out[id] = canvas.toDataURL('image/png');
+    scene.remove(holder);
+  }
+  renderer.setRenderTarget(prevTarget); renderer.setClearColor(prevClear, prevAlpha); renderer.toneMapping = prevTone; rt.dispose();
+  return out;
+}

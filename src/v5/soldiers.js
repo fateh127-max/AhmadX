@@ -258,7 +258,7 @@ export class SoldierSystem {
       e.bodyHit.position.y = 1.12 - e.crouchW * .34; e.legHit.position.y = .47 - e.crouchW * .2; e.legHit.scale.y = 1 - e.crouchW * .35;
 
       // shooting: reaction delay, short bursts, accuracy from difficulty, distance and your movement
-      if (e.aim > .85 && e.spotT > e.reaction * D.reaction && e.mag > 0) {
+      if (e.aim > .85 && e.spotT > e.reaction * D.reaction && e.mag > 0 && !ctx.passive) {
         const gap = e.burstLeft > 0 ? 160 + Math.random() * 90 : D.gap + Math.random() * D.gap * .8;
         if (now - e.lastAttack > gap) {
           if (e.burstLeft <= 0) e.burstLeft = 1 + Math.floor(Math.random() * 3);

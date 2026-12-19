@@ -43,8 +43,16 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Difficulty in Settings: Easy / Normal / Hard / Elite (reaction time, accuracy, fire rate, bot health).
 - Bots still only hit you with clear line of sight (no wall shots).
 
+## Phase 5 — Menus, HUD and interface ✅ (Dec 19 2026)
+- New interface module `src/v5/ui.js` + `ui.css` (no external fonts or images). Weapon icons are rendered at start-up from the real 3D weapon models (`weaponIcons` in `viewmodel.js`), so every icon matches the gun in your hands.
+- Main menu over a live scene: Play (mode cards + bot difficulty + summary + Deploy), Loadout (primary/secondary picker with stat bars), Settings, Controls.
+- Modes available now: Wave Assault (8 waves, buy phase before each wave, 2:30 wave timer, then the hostiles push you; victory after wave 8) and Practice Range (bots never fire back, unlimited ammo, free buying). Deathmatch, Team Deathmatch and 5v5 come in Phase 6.
+- HUD: health with damage-lag bar, armour, healing drink, credits, buy hint, weapon panel with icon/ammo/reserve and 1-2-3 slots, top bar with wave, timer/phase and hostiles left, rotating minimap (map drawn from collision data, enemies shown only while you can see them, amber rings where unseen enemies fired), kill feed, headshot and multi-kill notifications, damage direction arcs, pickup prompt.
+- Controls brought in line with the brief: 1 primary, 2 secondary, 3 knife, mouse wheel switch, G drop weapon, F pick up, B buy menu, Tab scoreboard, Esc pause.
+- Buy menu (B, during buy phase): sidearms, SMG and shotgun, rifles, heavy, armour (light 25 / heavy 50), prices, owned state, preview with stats. Economy: start ¤800, ¤200 per kill (+¤100 headshot), ¤1000 + ¤150 × wave for clearing a wave.
+- Armour absorbs two thirds of damage until used up. Scoreboard (hold Tab), pause menu (resume, settings, quit) and victory/defeat screen with kills, headshots, accuracy, waves, time and score.
+
 ## Next
-- Phase 5: main menu, settings, HUD (armor, minimap, round timer, kill feed, scoreboard), buy menu.
 - Phase 6: practice range, deathmatch, team deathmatch, 5v5 plant/defuse with economy, abilities, spatial audio.
 - Phase 7: adaptive resolution, LOD, FPS counter, performance and bug pass.
 
