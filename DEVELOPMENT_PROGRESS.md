@@ -34,8 +34,16 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Settings panel (Esc): mouse sensitivity, horizontal FOV, graphics preset, master volume, crosshair colour/length/gap/thickness/centre dot/dynamic, FPS counter. Saved in the browser.
 - Dynamic crosshair that opens with spread; hit marker; kill / headshot banner.
 
+## Phase 4 — Enemy gear, animation and AI ✅ (Dec 19 2026)
+- Original tactical gear built in code and attached to the skeleton: plate carrier with pouches, straps and radio; helmet with visor band and a red team light; knee pads (`dressUp` in `soldiers.js`).
+- Animation layers on top of Idle/Walk/Run: crouch (hip/knee bend + lowered body, hitboxes shrink), two-handed reload, aim pose with muzzle flash and burst recoil, head scan, hit flinch, stagger, knee-buckle death.
+- AI state machine: patrol (waypoints around post, look around) → investigate (hears your gunshots up to 45 m, silenced 12 m, running footsteps 13 m) → engage (vision cone + line of sight) with roles: anchor holds long range and crouches, rusher pushes close, flanker circles 9 m to your side. Spotter calls your position to teammates within 40 m.
+- Cover and peek: wounded or empty bots run to cover, crouch, reload, then peek out to a side with a view of you, fire, and duck back (max 3 peeks). Bots chase your last seen position for 9 s then search.
+- 24-round magazines with reload; reaction delay before first shot; accuracy drops with distance, when you move fast or crouch, and on the first half-second after spotting.
+- Difficulty in Settings: Easy / Normal / Hard / Elite (reaction time, accuracy, fire rate, bot health).
+- Bots still only hit you with clear line of sight (no wall shots).
+
 ## Next
-- Phase 4: enemy shoot/reload/crouch/death animations, patrol, hearing, peeking, flanking, difficulty levels.
 - Phase 5: main menu, settings, HUD (armor, minimap, round timer, kill feed, scoreboard), buy menu.
 - Phase 6: practice range, deathmatch, team deathmatch, 5v5 plant/defuse with economy, abilities, spatial audio.
 - Phase 7: adaptive resolution, LOD, FPS counter, performance and bug pass.

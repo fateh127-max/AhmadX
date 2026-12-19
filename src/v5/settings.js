@@ -1,6 +1,6 @@
 // Player settings (saved in this browser) and the in-game settings panel (Esc).
 const KEY = 'ahmadx.settings.v1';
-export const DEFAULTS = { sens: 1.0, fov: 103, gfx: null, volume: .8, cross: { color: '#ffffff', size: 8, gap: 4, thick: 2, dot: false, dynamic: true }, fps: false };
+export const DEFAULTS = { sens: 1.0, fov: 103, gfx: null, volume: .8, cross: { color: '#ffffff', size: 8, gap: 4, thick: 2, dot: false, dynamic: true }, fps: false, difficulty: 'Normal' };
 export function loadSettings() { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...DEFAULTS, ...s, cross: { ...DEFAULTS.cross, ...(s.cross || {}) } }; } catch { return structuredClone(DEFAULTS); } }
 export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
 
@@ -12,6 +12,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
     <label>Mouse sensitivity <b id="sv-sens"></b><input id="s-sens" type="range" min="0.1" max="3" step="0.05"></label>
     <label>Field of view <b id="sv-fov"></b><input id="s-fov" type="range" min="80" max="110" step="1"></label>
     <label>Graphics <select id="s-gfx">${presets.map(p => `<option>${p}</option>`).join('')}</select></label>
+    <label>Bot difficulty <select id="s-diff">${['Easy', 'Normal', 'Hard', 'Elite'].map(p => `<option>${p}</option>`).join('')}</select></label>
     <label>Master volume <b id="sv-vol"></b><input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
     <div class="sub2">Crosshair</div>
     <label>Colour <span class="swatches">${colors.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</span></label>
@@ -28,6 +29,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
   const $ = id => el.querySelector('#' + id);
   const sync = () => {
     $('s-sens').value = s.sens; $('sv-sens').textContent = (+s.sens).toFixed(2);
+    $('s-diff').value = s.difficulty || 'Normal';
     $('s-fov').value = s.fov; $('sv-fov').textContent = s.fov + '°';
     $('s-gfx').value = s.gfx; $('s-vol').value = s.volume; $('sv-vol').textContent = Math.round(s.volume * 100) + '%';
     $('s-size').value = s.cross.size; $('sv-size').textContent = s.cross.size; $('s-gap').value = s.cross.gap; $('sv-gap').textContent = s.cross.gap;
@@ -37,6 +39,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
   };
   const change = () => { saveSettings(s); sync(); onChange(s); };
   $('s-sens').oninput = e => { s.sens = +e.target.value; change(); };
+  $('s-diff').onchange = e => { s.difficulty = e.target.value; change(); };
   $('s-fov').oninput = e => { s.fov = +e.target.value; change(); };
   $('s-gfx').onchange = e => { s.gfx = e.target.value; change(); };
   $('s-vol').oninput = e => { s.volume = +e.target.value; change(); };

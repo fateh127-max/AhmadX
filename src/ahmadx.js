@@ -8,7 +8,8 @@ import { buildMap } from './v5/map.js';
 import { setupEnvironment } from './v5/env.js';
 import { Post, ORDER } from './v5/post.js';
 import { NavGrid } from './v5/nav.js';
-import { SoldierSystem } from './v5/soldiers.js';
+import { SoldierSystem, DIFF } from './v5/soldiers.js';
+const BOUNDS = { minX: -43.6, maxX: 39.6, minZ: -39.6, maxZ: 37.6 };
 import { ViewModel } from './v5/viewmodel.js';
 import { freshLoadout, PATTERNS } from './v5/weapondefs.js';
 import { loadSettings, buildSettingsPanel, drawCrosshair } from './v5/settings.js';
@@ -183,7 +184,7 @@ function updateMovement(dt) {
   const speed = Math.hypot(horizontalVelocity.x, horizontalVelocity.z);
   bobAmp = THREE.MathUtils.damp(bobAmp, grounded ? Math.min(1, speed / 5.4) * .036 : 0, 10, dt);
   stride += speed * dt / .8 * Math.PI;
-  const step = Math.floor(stride / Math.PI); if (grounded && speed > 3.2 && !walk && !crouching && step !== lastStep) SFX.playStep(false); lastStep = step;
+  const step = Math.floor(stride / Math.PI); if (grounded && speed > 3.2 && !walk && !crouching && step !== lastStep) { SFX.playStep(false); soldiers?.hear(P, 13); } lastStep = step;
   landDip = THREE.MathUtils.damp(landDip, 0, 7, dt);
   roll = THREE.MathUtils.damp(roll, -horizontalVelocity.dot(right) * .0045, 8, dt);
 }
@@ -240,7 +241,7 @@ function fire() {
   const pat = PATTERNS[w.pattern] || PATTERNS.none, k = pat[Math.min(shotIndex, pat.length - 1)];
   if (shotIndex > 0) { patYaw += k[0]; patPitch += k[1]; }
   if (!w.melee) { w.ammo--; flashT = .045; recoil += w.kick; pitch = Math.min(1.2, pitch + k[1] * .4 + w.kick * .2); yaw -= k[0] * .4; }
-  vm.fire(); SFX.playShot(w.sound);
+  vm.fire(); SFX.playShot(w.sound); if (!w.melee) soldiers?.hear(P, w.sound === 'silenced' ? 12 : 45);
   const spread = currentSpread(w);
   if (w.pellets) { for (let i = 0; i < w.pellets; i++) hitScan(w.damage, w.range, w.spread, i < 3); }
   else hitScan(w.damage, w.range, spread);
@@ -274,7 +275,9 @@ function steer(e, target) {
   const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz) || 1; return { x: dx / d, z: dz / d };
 }
 const enemyCtx = {
-  player: P, dt: 0, now: 0, losClear: (a, b) => !segBlocked(a, b), move: enemyMove, steer,
+  player: P, dt: 0, now: 0, get difficulty() { return settings.difficulty; }, get playerSpeed() { return Math.hypot(horizontalVelocity.x, horizontalVelocity.z); }, get playerCrouch() { return crouching; },
+  patrolPoints: (e) => { const h = e.holder.position, pts = [h.clone()]; for (let k = 0; k < 6 && pts.length < 3; k++) { const a = Math.random() * 6.28, r = 5 + Math.random() * 7, x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r; if (x > BOUNDS.minX + 1 && x < BOUNDS.maxX - 1 && z > BOUNDS.minZ + 1 && z < BOUNDS.maxZ - 1 && !enemyBlocked(x, z, .45)) pts.push(new THREE.Vector3(x, 0, z)); } return pts; },
+  losClear: (a, b) => !segBlocked(a, b), move: enemyMove, steer,
   findCover: (e) => {
     const p = e.holder.position; let best = null, bd = 14;
     for (const c of colliders) {
@@ -301,7 +304,7 @@ const enemyCtx = {
 function spawnWave() {
   if (!soldiers || !spawns) return; soldiers.clear();
   const n = Math.min(5 + wave, 10), pts = [...spawns.defend].sort(() => Math.random() - .5);
-  for (let i = 0; i < n; i++) { const [x, z] = pts[i % pts.length]; const e = soldiers.spawn(x + (Math.random() - .5), z + (Math.random() - .5)); e.path = null; }
+  for (let i = 0; i < n; i++) { const [x, z] = pts[i % pts.length]; const e = soldiers.spawn(x + (Math.random() - .5), z + (Math.random() - .5)); e.path = null; e.hp = 100 * (DIFF[settings.difficulty] || DIFF.Normal).hp; }
   say('WAVE ' + wave, 1200);
 }
 

@@ -1,10 +1,12 @@
 // Realistic animated enemy soldiers (rigged human model with Idle / Walk / Run clips).
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+export const DIFF = { Easy: { reaction: 1.6, acc: .55, gap: 1300, hp: .8 }, Normal: { reaction: 1, acc: 1, gap: 950, hp: 1 }, Hard: { reaction: .65, acc: 1.3, gap: 780, hp: 1.15 }, Elite: { reaction: .4, acc: 1.6, gap: 640, hp: 1.3 } };
 
 function makePistol() {
   // Built in metres: barrel along +Z, top along +Y, grip centred at origin.
@@ -49,7 +51,7 @@ export class SoldierSystem {
     for (const a of Object.values(act)) a.time = Math.random() * a.getClip().duration;
 
     const B = n => model.getObjectByName('mixamorig' + n);
-    const bones = { arm: B('RightArm'), fore: B('RightForeArm'), hand: B('RightHand'), spine: B('Spine1'), neck: B('Neck'), head: B('Head') };
+    const bones = { arm: B('RightArm'), fore: B('RightForeArm'), hand: B('RightHand'), spine: B('Spine1'), neck: B('Neck'), head: B('Head'), LeftArm: B('LeftArm'), LeftForeArm: B('LeftForeArm'), LeftUpLeg: B('LeftUpLeg'), LeftLeg: B('LeftLeg'), RightUpLeg: B('RightUpLeg'), RightLeg: B('RightLeg') };
 
     // Pistol mounted in the right hand (bones are in centimetres -> scale 100)
     const gun = makePistol();
@@ -76,6 +78,9 @@ export class SoldierSystem {
     };
     headHit.userData.enemy = bodyHit.userData.enemy = legHit.userData.enemy = e; e.legHit = legHit;
     holder.traverse(o => { if (o.isMesh && o !== headHit && o !== bodyHit && o !== legHit) o.userData.enemy = e; });
+    this.dressUp(holder, model, B, s);
+    e.mag = 24; e.state = 'patrol'; e.patrol = null; e.patrolI = 0; e.role = Math.random() < .3 ? 'flanker' : Math.random() < .5 ? 'anchor' : 'rusher';
+    e.crouchW = 0; e.reloadW = 0; e.reloadT = 0; e.lastSeen = null; e.lastSeenT = -1e9; e.alertT = 0; e.peekT = 0; e.hideCount = 0;
     this.scene.add(holder); this.list.push(e); return e;
   }
 
@@ -87,7 +92,8 @@ export class SoldierSystem {
     if (e.dead) return false;
     e.hp -= amount; e.flinch = Math.min(1, e.flinch + .6 + amount / 120); e.flinchSide = Math.random() < .5 ? 1 : -1;
     if (fromDir) { e.staggerDir.set(fromDir.x, 0, fromDir.z).normalize(); e.stagger = Math.min(1, .4 + amount / 80); }
-    if (e.mode === 'hide') e.mode = 'fight';
+    if (e.state === 'hide' || e.state === 'patrol' || e.state === 'investigate') { e.state = 'engage'; e.spotT = Math.max(e.spotT, e.reaction * .6); }
+    if (fromDir) { e.lastSeen = e.holder.position.clone().addScaledVector(e.staggerDir, -12); e.lastSeenT = performance.now(); }
     if (e.hp <= 0) { this.kill(e, fromDir); return true; }
     return false;
   }
@@ -102,73 +108,163 @@ export class SoldierSystem {
     e.fallQ0 = e.model.quaternion.clone();
   }
 
-  // ctx: { player, dt, now, losClear(from,to), move(e,dx,dz), steer(e,target) -> unit dir, findCover(e) -> Vector3|null, onShoot(e, hit, dist) }
-  update(ctx) {
-    const { dt, now, player } = ctx;
+  // Tactical gear (original design): plate carrier with pouches, helmet with team light, knee pads, radio.
+  dressUp(holder, model, B, s) {
+    if (!this.gear) {
+      const std = o => new THREE.MeshStandardMaterial(o);
+      this.gear = { plate: std({ color: 0x2f3a46, roughness: .75 }), pouch: std({ color: 0x3e4a38, roughness: .85 }), helmet: std({ color: 0x343b42, roughness: .45, metalness: .25 }),
+        strap: std({ color: 0x1c1f22, roughness: .8 }), light: new THREE.MeshStandardMaterial({ color: 0x330a0a, emissive: 0xff3b2f, emissiveIntensity: 2.2 }), visor: std({ color: 0x0d1418, roughness: .05, metalness: .8 }) };
+    }
+    const G = this.gear; holder.updateMatrixWorld(true);
+    const attach = (bone, mesh, off) => {
+      const bw = new THREE.Vector3(); bone.getWorldPosition(bw); holder.worldToLocal(bw); bw.add(off);
+      const target = new THREE.Matrix4().makeTranslation(bw.x, bw.y, bw.z);
+      const m = bone.matrixWorld.clone().invert().multiply(holder.matrixWorld).multiply(target);
+      const mount = new THREE.Object3D(); m.decompose(mount.position, mount.quaternion, mount.scale); bone.add(mount); mount.add(mesh);
+      mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    };
+    const rb = (w, h, d, mat, r = .03) => new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
+    // plate carrier
+    const vest = new THREE.Group();
+    vest.add(rb(.4, .4, .3, G.plate, .06));
+    for (let i = 0; i < 3; i++) { const p = rb(.1, .12, .06, G.pouch, .02); p.position.set(-.12 + i * .12, -.08, .17); vest.add(p); }
+    const radio = rb(.06, .14, .05, G.strap, .015); radio.position.set(.19, .16, .05); vest.add(radio);
+    for (const x of [-.13, .13]) { const st = rb(.07, .06, .3, G.strap, .02); st.position.set(x, .22, 0); vest.add(st); }
+    attach(B('Spine2'), vest, new THREE.Vector3(0, -.06, .02));
+    // helmet with visor band and team light
+    const helm = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(.15, 18, 10, 0, Math.PI * 2, 0, Math.PI * .55), G.helmet); helm.add(shell);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.142, .012, 6, 24), G.strap); rim.rotation.x = Math.PI / 2; rim.position.y = -.02; helm.add(rim);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(.152, 18, 6, -Math.PI * .3, Math.PI * .6, Math.PI * .5, Math.PI * .12), G.visor); helm.add(visor); visor.rotation.y = Math.PI;
+    const light = new THREE.Mesh(new THREE.BoxGeometry(.05, .014, .02), G.light); light.position.set(0, .06, -.15); helm.add(light);
+    attach(B('Head'), helm, new THREE.Vector3(0, .1, .0));
+    // knee pads
+    for (const side of ['Left', 'Right']) { const kp = rb(.12, .12, .07, G.strap, .03); attach(B(side + 'Leg'), kp, new THREE.Vector3(0, .02, .06)); }
+  }
+
+  // A sound reached the bots (gunshot or footsteps): those in range go and check it out
+  hear(pos, radius) {
     for (const e of this.list) {
-      const pos = e.holder.position;
+      const d = e.holder.position.distanceTo(pos); if (d > radius) continue;
+      if (e.state === 'patrol' || e.state === 'investigate') { e.state = 'investigate'; e.goal = new THREE.Vector3(pos.x + (Math.random() - .5) * 3, 0, pos.z + (Math.random() - .5) * 3); e.investT = 0; }
+    }
+  }
+  alertAll(from, pos) { // spotter calls out the player's position to nearby teammates
+    for (const e of this.list) {
+      if (e === from || e.holder.position.distanceTo(from.holder.position) > 40) continue;
+      e.lastSeen = pos.clone(); e.lastSeenT = performance.now();
+      if (e.state === 'patrol' || e.state === 'investigate') {
+        if (e.role === 'flanker') { const dx = pos.x - e.holder.position.x, dz = pos.z - e.holder.position.z, side = Math.random() < .5 ? 1 : -1, d = Math.hypot(dx, dz) || 1; e.state = 'flank'; e.goal = new THREE.Vector3(pos.x - dz / d * 9 * side, 0, pos.z + dx / d * 9 * side); }
+        else { e.state = 'engage'; }
+      }
+    }
+  }
+
+  // ctx: { player, playerSpeed, playerCrouch, dt, now, difficulty, losClear(from,to), move(e,dx,dz), steer(e,target), findCover(e), patrolPoints(e), onShoot(e, hit, dist) }
+  update(ctx) {
+    const { dt, now, player } = ctx, D = DIFF[ctx.difficulty] || DIFF.Normal;
+    for (const e of this.list) {
+      const pos = e.holder.position; e.t += dt;
       _v.set(player.x - pos.x, 0, player.z - pos.z); const dist = _v.length(); _v.normalize();
       const toPX = _v.x, toPZ = _v.z;
-      _v2.set(pos.x, 1.45, pos.z);
-      const see = dist < 30 && ctx.losClear(_v2, player);
-      e.spotT = see ? e.spotT + dt : 0;              // reaction time before the first shot
-      e.t += dt;
+      // vision: cone in front (wider when alert), line of sight, range
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(e.holder.quaternion);
+      const cone = e.state === 'patrol' ? .2 : -.4, facing = fwd.x * toPX + fwd.z * toPZ;
+      _v2.set(pos.x, 1.55 - e.crouchW * .45, pos.z);
+      const see = dist < 48 && (facing > cone || dist < 5) && ctx.losClear(_v2, player);
+      if (see) {
+        if (!e.lastSeen || now - e.lastSeenT > 2500) this.alertAll(e, player);
+        e.lastSeen = player.clone(); e.lastSeenT = now;
+        if (e.state === 'patrol' || e.state === 'investigate' || (e.state === 'flank' && dist < 14)) e.state = 'engage';
+      }
+      e.spotT = see ? e.spotT + dt : Math.max(0, e.spotT - dt * 2);
 
-      // wounded soldiers break off and run to cover, wait, then come back out
-      if (e.mode === 'fight' && e.hp < 60 && !e.usedCover && see) { const c = ctx.findCover(e); if (c) { e.mode = 'cover'; e.goal = c; e.usedCover = true; } }
-      let targetSpeed = 0, dirX = toPX, dirZ = toPZ, faceX = toPX, faceZ = toPZ;
-      if (e.mode === 'cover') {
-        const gd = Math.hypot(e.goal.x - pos.x, e.goal.z - pos.z);
-        if (gd > .5) { targetSpeed = e.runSpeed; const st = ctx.steer(e, e.goal); dirX = st.x; dirZ = st.z; faceX = dirX; faceZ = dirZ; }
-        else { e.mode = 'hide'; e.hideT = 2.5 + Math.random() * 2; }
-      } else if (e.mode === 'hide') {
-        e.hideT -= dt; if (e.hideT <= 0) e.mode = 'fight';
-      } else {
-        if (!see) { targetSpeed = dist > 12 ? e.runSpeed : e.walkSpeed; const st = ctx.steer(e, player); dirX = st.x; dirZ = st.z; }
-        else if (dist > 18) targetSpeed = e.runSpeed;
-        else if (dist > 9 + e.pref) targetSpeed = e.walkSpeed;
-        else if (dist < 5) { targetSpeed = e.walkSpeed * .8; dirX = -toPX; dirZ = -toPZ; } // back off
-        if (!see || targetSpeed > 2.4) { faceX = dirX; faceZ = dirZ; }  // look where they're going unless engaging
+      // reloading: 24-round magazines; prefer to reload behind cover
+      if (e.mag <= 0 && e.reloadT <= 0) { e.reloadT = 2.3; if (see && e.state === 'engage') { const c = ctx.findCover(e); if (c) { e.state = 'cover'; e.goal = c; } } }
+      if (e.reloadT > 0) { e.reloadT -= dt; if (e.reloadT <= 0) e.mag = 24; }
+      // wounded: break off to cover once, then peek
+      if (e.state === 'engage' && e.hp < 60 && !e.usedCover && see) { const c = ctx.findCover(e); if (c) { e.state = 'cover'; e.goal = c; e.usedCover = true; } }
+
+      let targetSpeed = 0, dirX = toPX, dirZ = toPZ, faceX = toPX, faceZ = toPZ, wantCrouch = 0, canShoot = false;
+      const goTo = (goal, speed) => { const gd = Math.hypot(goal.x - pos.x, goal.z - pos.z); if (gd < .6) return true; const st = ctx.steer(e, goal); dirX = st.x; dirZ = st.z; faceX = dirX; faceZ = dirZ; targetSpeed = speed; return false; };
+      switch (e.state) {
+        case 'patrol': {
+          if (!e.patrol) e.patrol = ctx.patrolPoints(e);
+          const wp = e.patrol[e.patrolI % e.patrol.length];
+          if (goTo(wp, e.walkSpeed * .8)) { e.waitT = (e.waitT || 0) + dt; if (e.waitT > 2 + Math.random() * 2) { e.waitT = 0; e.patrolI++; } faceX = Math.sin(e.t * .4 + e.phase); faceZ = Math.cos(e.t * .4 + e.phase); }
+          break;
+        }
+        case 'investigate': {
+          if (goTo(e.goal, e.runSpeed * .75)) { e.investT = (e.investT || 0) + dt; faceX = Math.sin(e.t * 1.3); faceZ = Math.cos(e.t * 1.3); if (e.investT > 3.5) e.state = 'patrol'; }
+          break;
+        }
+        case 'flank': { if (goTo(e.goal, e.runSpeed)) e.state = 'engage'; break; }
+        case 'cover': {
+          if (goTo(e.goal, e.runSpeed)) { e.state = 'hide'; e.hideT = Math.max(e.reloadT, 1.6 + Math.random() * 1.6); }
+          break;
+        }
+        case 'hide': {
+          wantCrouch = 1; e.hideT -= dt; faceX = toPX; faceZ = toPZ;
+          if (e.hideT <= 0) { // peek: step out to the side that has a view of the player
+            const px = -toPZ, pz = toPX; let spot = null;
+            for (const s of [1, -1, 1.8, -1.8]) { const c = new THREE.Vector3(pos.x + px * s * 1.3, 1.5, pos.z + pz * s * 1.3); if (ctx.losClear(c, player)) { spot = new THREE.Vector3(c.x, 0, c.z); break; } }
+            if (spot && e.hideCount < 3) { e.state = 'peek'; e.goal = spot; e.coverSpot = pos.clone(); e.peekT = 1.6 + Math.random() * 1.4; e.hideCount++; } else { e.state = 'engage'; e.hideCount = 0; }
+          }
+          break;
+        }
+        case 'peek': {
+          if (goTo(e.goal, e.walkSpeed * 1.4)) { e.peekT -= dt; canShoot = true; faceX = toPX; faceZ = toPZ; if (e.peekT <= 0 || e.mag <= 0) { e.state = 'cover'; e.goal = e.coverSpot; } }
+          break;
+        }
+        default: { // engage
+          if (!see) {
+            if (e.lastSeen && now - e.lastSeenT < 9000) { if (goTo(e.lastSeen, e.runSpeed)) { e.state = 'investigate'; e.goal = e.lastSeen.clone(); e.investT = 0; } }
+            else e.state = 'patrol';
+          } else {
+            const pref = e.role === 'anchor' ? 16 : e.role === 'rusher' ? 7 : 11;
+            if (dist > pref + 4) { const st = ctx.steer(e, player); dirX = st.x; dirZ = st.z; targetSpeed = e.walkSpeed; }
+            else if (dist < 4.5) { dirX = -toPX; dirZ = -toPZ; targetSpeed = e.walkSpeed * .8; }
+            else if (e.role !== 'anchor' && Math.sin(e.t * .9 + e.phase) > .6) { dirX = -toPZ * e.strafe; dirZ = toPX * e.strafe; targetSpeed = e.walkSpeed * .7; } // strafe
+            canShoot = targetSpeed < 1.2; wantCrouch = e.role === 'anchor' && dist > 12 ? 1 : 0;
+          }
+        }
       }
-      e.speed = THREE.MathUtils.damp(e.speed, targetSpeed, 6, dt);
-      if (e.speed > .05) {
-        const moved = ctx.move(e, dirX * e.speed * dt, dirZ * e.speed * dt);
-        if (!moved) ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1);
-      }
+      if (e.reloadT > 0) canShoot = false;
+      e.speed = THREE.MathUtils.damp(e.speed, targetSpeed * (1 - e.crouchW * .5), 6, dt);
+      if (e.speed > .05) { const moved = ctx.move(e, dirX * e.speed * dt, dirZ * e.speed * dt); if (!moved) ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1); }
       if (e.stagger > 0) { ctx.move(e, e.staggerDir.x * e.stagger * dt * 3, e.staggerDir.z * e.stagger * dt * 3); e.stagger = THREE.MathUtils.damp(e.stagger, 0, 8, dt); }
-      const yaw = Math.atan2(faceX, faceZ);
-      _q.setFromAxisAngle(UP, yaw); e.holder.quaternion.slerp(_q, 1 - Math.exp(-(see ? 8 : 5) * dt));
+      _q.setFromAxisAngle(UP, Math.atan2(faceX, faceZ)); e.holder.quaternion.slerp(_q, 1 - Math.exp(-(see ? 9 : 5) * dt));
 
-      // animation blend by ground speed
-      const w = e.weights;
-      const tw = e.speed < .3 ? { Idle: 1, Walk: 0, Run: 0 } : e.speed < 2.4 ? { Idle: 0, Walk: 1, Run: 0 } : { Idle: 0, Walk: 0, Run: 1 };
+      // animation layers: locomotion blend, crouch, aim, reload, head scan, flinch
+      const w = e.weights, sp = e.speed;
+      const tw = sp < .3 ? { Idle: 1, Walk: 0, Run: 0 } : sp < 2.4 ? { Idle: 0, Walk: 1, Run: 0 } : { Idle: 0, Walk: 0, Run: 1 };
       for (const k of ['Idle', 'Walk', 'Run']) { w[k] = THREE.MathUtils.damp(w[k], tw[k], 7, dt); e.act[k].setEffectiveWeight(w[k]); }
-      e.act.Walk.timeScale = Math.max(.6, e.speed / 1.45); e.act.Run.timeScale = Math.max(.7, e.speed / 3.9);
+      e.act.Walk.timeScale = Math.max(.6, sp / 1.45); e.act.Run.timeScale = Math.max(.7, sp / 3.9);
       e.mixer.update(dt);
-
-      // aiming pose when standing and in sight
-      const wantAim = see && dist < 24 && e.speed < 1.0 && e.mode === 'fight' ? 1 : 0;
+      e.crouchW = THREE.MathUtils.damp(e.crouchW, wantCrouch && sp < 1.5 ? 1 : 0, 6, dt);
+      if (e.crouchW > .01) { const c = e.crouchW; for (const sd of ['Left', 'Right']) { e.bones[sd + 'UpLeg'].rotateX(-.85 * c); e.bones[sd + 'Leg'].rotateX(1.35 * c); } e.bones.spine.rotateX(.22 * c); }
+      e.model.position.y = -.34 * e.crouchW;
+      const wantAim = see && canShoot && dist < 40 ? 1 : 0;
       e.aim = THREE.MathUtils.damp(e.aim, wantAim, 7, dt);
       if (e.aim > .02) this.applyAim(e, player);
-      // head: scans around when it can't see you, small breathing sway otherwise
+      e.reloadW = THREE.MathUtils.damp(e.reloadW, e.reloadT > 0 ? 1 : 0, 8, dt);
+      if (e.reloadW > .02) { const r = e.reloadW, wob = Math.sin(e.t * 9) * .25; e.bones.arm.rotateX(.5 * r); e.bones.fore.rotateX(1.0 * r); e.bones.LeftArm.rotateX(-.5 * r); e.bones.LeftForeArm.rotateX((-1 + wob) * r); e.bones.head.rotateX(.25 * r); }
       const look = see ? 0 : Math.sin(e.t * .7 + e.phase) * .55 * (1 - e.aim);
       e.lookYaw = THREE.MathUtils.damp(e.lookYaw, look, 3, dt);
-      e.bones.neck.rotateY(e.lookYaw * .4); e.bones.head.rotateY(e.lookYaw * .6);
-      e.bones.head.rotateX(Math.sin(e.t * 1.7 + e.phase) * .025);
+      e.bones.neck.rotateY(e.lookYaw * .4); e.bones.head.rotateY(e.lookYaw * .6); e.bones.head.rotateX(Math.sin(e.t * 1.7 + e.phase) * .025);
       if (e.flinch > .01) { e.bones.spine.rotateX(-e.flinch * .35); e.bones.spine.rotateZ(e.flinch * .15 * e.flinchSide); e.flinch = THREE.MathUtils.damp(e.flinch, 0, 9, dt); }
-
-      // hit volume follows the head
       e.holder.updateMatrixWorld(true);
       e.bones.head.getWorldPosition(_v2); e.holder.worldToLocal(_v2); e.headHit.position.copy(_v2).add(new THREE.Vector3(0, .1, .02));
+      e.bodyHit.position.y = 1.12 - e.crouchW * .34; e.legHit.position.y = .47 - e.crouchW * .2; e.legHit.scale.y = 1 - e.crouchW * .35;
 
-      // shooting: short bursts after a human reaction delay
-      if (e.aim > .85 && e.spotT > e.reaction) {
-        const gap = e.burstLeft > 0 ? 170 + Math.random() * 90 : 900 + Math.random() * 900;
+      // shooting: reaction delay, short bursts, accuracy from difficulty, distance and your movement
+      if (e.aim > .85 && e.spotT > e.reaction * D.reaction && e.mag > 0) {
+        const gap = e.burstLeft > 0 ? 160 + Math.random() * 90 : D.gap + Math.random() * D.gap * .8;
         if (now - e.lastAttack > gap) {
           if (e.burstLeft <= 0) e.burstLeft = 1 + Math.floor(Math.random() * 3);
-          e.burstLeft--; e.lastAttack = now; e.flashT = .05; e.flinch += .08; e.flinchSide = 0;
-          const chance = THREE.MathUtils.clamp(.6 - dist * .022, .1, .55) * (e.spotT < e.reaction + .6 ? .5 : 1);
-          ctx.onShoot(e, Math.random() < chance, dist);
+          e.burstLeft--; e.mag--; e.lastAttack = now; e.flashT = .05; e.flinch += .08; e.flinchSide = 0;
+          let chance = THREE.MathUtils.clamp(.62 - dist * .018, .08, .6) * D.acc * (ctx.playerSpeed > 3 ? .7 : 1) * (ctx.playerCrouch ? .85 : 1) * (e.crouchW > .5 ? 1.1 : 1) * (e.spotT < e.reaction * D.reaction + .5 ? .5 : 1);
+          ctx.onShoot(e, Math.random() < Math.min(.85, chance), dist);
         }
       }
       if (e.flashT > 0) { e.flashT -= dt; e.flash.material.opacity = 1; e.flash.material.rotation = Math.random() * 6; } else e.flash.material.opacity = 0;
@@ -177,16 +273,16 @@ export class SoldierSystem {
     for (let i = this.corpses.length - 1; i >= 0; i--) {
       const e = this.corpses[i]; e.deathT += dt;
       e.mixer.update(dt * Math.max(0, 1 - e.deathT * 3));
-      // buckle at the knees first, then topple away from the shot
       const k = Math.min(1, e.deathT / .28), kneel = k * k * (3 - 2 * k);
       const t = Math.min(1, Math.max(0, (e.deathT - .18) / .55)), ease = t * t * (3 - 2 * t) * (1 + .08 * Math.sin(t * Math.PI));
       e.model.quaternion.copy(e.fallQ0).premultiply(_q2.setFromAxisAngle(e.fallAxis, ease * Math.PI / 2 * .98));
-      e.model.position.y = -kneel * .38 * (1 - ease) + ease * .14;
-      e.bones.spine.rotateX(kneel * .5 * (1 - ease));
-      e.bones.head.rotateX(ease * .3);
+      e.model.position.y = -kneel * .38 * (1 - ease) + ease * .14 - e.crouchW * .34 * (1 - ease);
+      for (const sd of ['Left', 'Right']) { e.bones[sd + 'UpLeg'].rotateX(-.6 * kneel * (1 - ease)); e.bones[sd + 'Leg'].rotateX(1.2 * kneel * (1 - ease)); }
+      e.bones.spine.rotateX(kneel * .5 * (1 - ease)); e.bones.head.rotateX(ease * .3);
+      e.bones.arm.rotateZ(ease * .6); e.bones.LeftArm.rotateZ(-ease * .6);
       e.flash.material.opacity = 0;
-      if (e.deathT > 4) e.holder.position.y -= dt * .5;
-      if (e.deathT > 6) { this.scene.remove(e.holder); this.corpses.splice(i, 1); }
+      if (e.deathT > 5) e.holder.position.y -= dt * .5;
+      if (e.deathT > 7) { this.scene.remove(e.holder); this.corpses.splice(i, 1); }
     }
   }
 
