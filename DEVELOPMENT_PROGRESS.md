@@ -84,7 +84,20 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Bots crouch-walk (keep the walk cycle with bent knees) for the last metres to cover or a noise they're investigating.
 
 ## Ideas for later
-- A second map, crouch-walk animation clip, real recorded sounds if licensed packs are added.
+- crouch-walk animation clip, real recorded sounds if licensed packs are added.
 
 ## QA notes
 - Screenshots are taken with headless Chromium + SwiftShader (`?autostart&freeze&gfx=Low` QA flags; `window.__ahmadx.setView(x,y,z,yawDeg,pitchDeg)`).
+
+## Update — second map: Qasr Dunes
+
+- New original map **Qasr Dunes**: a desert fort and oasis at sunset. Same flow as Solenne Bay (attackers south, defenders north, site A west, site B east) so every mode works on both.
+  - Mid: palm oasis with a pool, ruined walls for cover. Covered passages with rooms overhead link mid to A and B.
+  - Site A: ruined fort courtyard with columns, broken walls and a stone tower you can climb.
+  - Site B: caravanserai with an arched gallery, a rooftop walkway with stairs, market stalls and a cistern.
+  - Attacker camp with tents and a well; defender fort gate.
+- Desert lighting: low golden sun, warm sky and fog, sand dunes and mesas on the horizon, no sea.
+- Desert ambience: dry wind and sand hiss with a distant hawk instead of sea and gulls.
+- Map picker on the Play screen (Solenne Bay / Qasr Dunes). The choice is saved; switching reloads the page to build the other map.
+- Sites, bot hold points, minimap labels and spawn points now come from the map itself.
+- QA: `?map=qasr`, `window.__ahmadx.navCheck()` lists any key point that is blocked or unreachable.

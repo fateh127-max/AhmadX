@@ -7,7 +7,13 @@ import * as T from './textures.js';
 
 const BOUNDS = { minX: -43.6, maxX: 39.6, minZ: -39.6, maxZ: 37.6 };
 
-export function buildMap(scene, { lowSpec }) {
+export const MAPS = [
+  { id: 'solenne', name: 'Solenne Bay', text: 'Sunny harbour town by the sea' },
+  { id: 'qasr', name: 'Qasr Dunes', text: 'Desert fort and oasis at sunset' },
+];
+
+export function buildMap(scene, { lowSpec, map = 'solenne' }) {
+  const QASR = map === 'qasr';
   const colliders = [];
   const S = lowSpec ? 256 : 512;
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: .8, ...o });
@@ -70,6 +76,7 @@ export function buildMap(scene, { lowSpec }) {
 
   // ---------- ground ----------
   const ground = (x0, x1, z0, z1, mat, tile, y = 0) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); T.planarUV(g, tile, (x0 + x1) / 2, 0, (z0 + z1) / 2); put(g, mat, (x0 + x1) / 2, y, (z0 + z1) / 2, 0, 0, 0, false); };
+  if (!QASR) {
   ground(-44, 48, -48, 48, M.paving, 2.4);
   ground(-34, -22, 6, 37, M.asphalt, 4, .005);   // A main street
   ground(20, 30, 6, 37, M.asphalt, 4, .005);     // B main street
@@ -79,6 +86,7 @@ export function buildMap(scene, { lowSpec }) {
   // quay edge and harbour wall into the sea
   box(-44.4, -1.6, -5, .8, 1.62, 90, M.concrete, { tile: 2 });
   for (let z = -36; z <= 30; z += 6) { const b = new THREE.CylinderGeometry(.18, .22, .55, 12); T.planarUV(b, .5); put(b, M.steel, -43.6, .275, z); }
+  }
 
   // ---------- buildings ----------
   const R = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
@@ -141,6 +149,7 @@ export function buildMap(scene, { lowSpec }) {
     }
   }
 
+  if (!QASR) {
   // Perimeter
   building(-44, -22, -48, -28, 13, { color: 'cream', roof: 'flat' });
   building(-8, 8, -52, -40, 15, { color: 'white', glassTower: true });
@@ -163,6 +172,7 @@ export function buildMap(scene, { lowSpec }) {
   for (let i = 0; i < 14; i++) { const x = 60 + R() * 60, z = -90 + i * 13, h = 14 + R() * 30; const tower = R() < .35; box(x, 0, z, 10 + R() * 6, h, 10 + R() * 6, tower ? M.panel : plaster[Object.keys(plaster)[i % 7]], { tile: 4 }); if (tower) box(x, 2, z, 10.5, h - 4, 3, M.glass, { tile: 4 }); }
   for (let i = 0; i < 10; i++) { const x = -40 + i * 10, z = -70 - R() * 25, h = 16 + R() * 26; box(x, 0, z, 9, h, 9, R() < .4 ? M.panel : plaster.white, { tile: 4 }); }
 
+  }
   // ---------- props ----------
   function crate(x, y, z, s = 1.2, ry = 0) {
     box(x, y, z, s * .96, s * .96, s * .96, M.wood, { tile: s });
@@ -273,6 +283,7 @@ export function buildMap(scene, { lowSpec }) {
     solid(alongX ? x - len / 2 : x - .2, alongX ? x + len / 2 : x + .2, alongX ? z - .2 : z - len / 2, alongX ? z + .2 : z + len / 2, .6, 'sand');
   }
 
+  if (!QASR) {
   // ---------- Attacker spawn (south plaza) ----------
   { // fountain
     const g = new THREE.CylinderGeometry(2, 2.2, .7, 32); T.planarUV(g, 1.5); put(g, M.stone, 0, .35, 29);
@@ -352,6 +363,189 @@ export function buildMap(scene, { lowSpec }) {
   crate(14, 0, 3); planter(14, -25, 2, 2, 'olive'); crate(19, 0, -28.5);
   cable(new THREE.Vector3(8, 8, 3), new THREE.Vector3(20, 8, 3), 1, 8);
 
+  } else qasrLayout();
+
+
+  // ---------- "Qasr Dunes": an original desert fort and oasis at sunset ----------
+  // Same frame as Solenne Bay: attackers south (+Z), defenders north (-Z), site A west, site B east.
+  function qasrLayout() {
+    const Q = {
+      sand: T.pbr(T.plaster([214, 182, 132], S, 71)),
+      dirt: T.pbr(T.plaster([176, 136, 94], S, 73)),
+      mud: T.pbr(T.plaster([198, 150, 104], S, 75)),
+      sandy: T.pbr(T.plaster([224, 194, 146], S, 77)),
+      clay: T.pbr(T.plaster([182, 112, 74], S, 79)),
+      rose: T.pbr(T.plaster([212, 150, 122], S, 81)),
+      dark: std({ color: 0x1b130d, roughness: .95 }),
+      water: new THREE.MeshStandardMaterial({ color: 0x2b8f8c, roughness: .04, metalness: .15, normalMap: T.waterNormal(128), normalScale: new THREE.Vector2(.35, .35) }),
+      tentA: T.pbr(T.fabric([168, 52, 44], 128, 83)), tentB: T.pbr(T.fabric([214, 196, 160], 128, 85)), tentC: T.pbr(T.fabric([42, 84, 120], 128, 87)),
+      brass: std({ color: 0xb8893a, roughness: .35, metalness: .85 }),
+    };
+    Q.water.normalMap.repeat.set(3, 3);
+    // ground: sand everywhere, packed dirt lanes, stone floors on the sites
+    ground(-56, 56, -56, 56, Q.sand, 3); ground(-420, 420, -420, 420, Q.sand, 8, -.03);
+    ground(-35, -22, 9, 37, Q.dirt, 4, .004); ground(20, 30, 9, 37, Q.dirt, 4, .004); ground(-10, 10, 9, 37, Q.dirt, 4, .004);
+    ground(-43.6, -22, -31, 9, M.stone, 3, .006); ground(20, 39.6, -30, 9, M.paving, 2.4, .006);
+    ground(-12, 10, -30, 0, Q.dirt, 4, .005);
+
+    const crenGeo = new THREE.BoxGeometry(.6, .6, .6); T.planarUV(crenGeo, .6);
+    const beamGeo = new THREE.CylinderGeometry(.09, .1, .55, 7); beamGeo.rotateX(Math.PI / 2); T.planarUV(beamGeo, .4);
+    const winGeo = new THREE.PlaneGeometry(.8, 1.15), frameGeo = new THREE.BoxGeometry(1.05, .12, .14);
+    // mud-brick building: crenellated parapet, wooden roof beams poking out, small dark windows
+    function mud(x0, x1, z0, z1, h, { color = 'mud', faces = 'nsew', crenel = true, beams = true, win = true } = {}) {
+      const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, body = Q[color];
+      box(cx, 0, cz, w, h, d, body, { tile: 3, col: 'plaster' });
+      box(cx, 0, cz, w + .2, .5, d + .2, M.stone, { tile: 2 });
+      box(cx, h, cz, w + .14, .35, d + .14, body, { tile: 2 });
+      const edges = [[x0, z0, x1, z0, 'n'], [x0, z1, x1, z1, 's'], [x0, z0, x0, z1, 'w'], [x1, z0, x1, z1, 'e']];
+      for (const [ax, az, bx, bz, f] of edges) {
+        const len = Math.hypot(bx - ax, bz - az), nx = f === 'e' ? 1 : f === 'w' ? -1 : 0, nz = f === 's' ? 1 : f === 'n' ? -1 : 0;
+        if (crenel) for (let t = .4; t < len - .2; t += 1.25) inst('cren' + color, crenGeo, body, ax + (bx - ax) * t / len, h + .65, az + (bz - az) * t / len);
+        if (!faces.includes(f)) continue;
+        if (beams) for (let t = .7; t < len - .4; t += 1.4) inst('beam', beamGeo, M.woodDark, ax + (bx - ax) * t / len + nx * .25, h - .55, az + (bz - az) * t / len + nz * .25, f === 'e' || f === 'w' ? Math.PI / 2 : 0);
+        if (win) for (let y = 3.4; y < h - 1.2; y += 3.2) for (let t = 1.6; t < len - 1; t += 3.1) {
+          if (R() < .25) continue;
+          const px = ax + (bx - ax) * t / len, pz = az + (bz - az) * t / len, ry = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[f];
+          inst('qwin', winGeo, Q.dark, px + nx * .02, y, pz + nz * .02, ry);
+          inst('qlintel', frameGeo, M.woodDark, px + nx * .07, y + .64, pz + nz * .07, ry);
+        }
+      }
+    }
+    // wall with round-topped arches (gates and colonnades); colliders on the piers and the band above
+    function archWall(cx, cz, len, h, thick, along, n, mat, { ow = len / n * .6, oh = Math.min(h - .8, 3) } = {}) {
+      const sh = new THREE.Shape(); sh.moveTo(-len / 2, 0); sh.lineTo(len / 2, 0); sh.lineTo(len / 2, h); sh.lineTo(-len / 2, h); sh.lineTo(-len / 2, 0);
+      const step = len / n, r = ow / 2, spring = oh - r;
+      for (let i = 0; i < n; i++) {
+        const c = -len / 2 + step * (i + .5), hole = new THREE.Path();
+        hole.moveTo(c - r, 0); hole.lineTo(c + r, 0); hole.lineTo(c + r, spring); hole.absarc(c, spring, r, 0, Math.PI, false); hole.lineTo(c - r, 0);
+        sh.holes.push(hole);
+      }
+      const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -thick / 2);
+      if (along === 'z') g.rotateY(Math.PI / 2);
+      T.planarUV(g, 2, cx, h / 2, cz); put(g, mat, cx, 0, cz);
+      const seg = (a0, a1, y0, y1) => along === 'x' ? solid(cx + a0, cx + a1, cz - thick / 2, cz + thick / 2, y1, 'stone', y0) : solid(cx - thick / 2, cx + thick / 2, cz + a0, cz + a1, y1, 'stone', y0);
+      for (let i = 0; i <= n; i++) { const a = -len / 2 + step * i; seg(i ? a - (step - ow) / 2 : a, i < n ? a + (step - ow) / 2 : a, 0, h); }
+      seg(-len / 2, len / 2, oh, h);
+    }
+    function ruin(x, z, along, len, heights) { // broken wall: segments of uneven height
+      const n = heights.length, seg = len / n;
+      heights.forEach((hh, i) => { const a = -len / 2 + seg * (i + .5); box(along === 'x' ? x + a : x, 0, along === 'x' ? z : z + a, along === 'x' ? seg : .7, hh, along === 'x' ? .7 : seg, Q.sandy, { tile: 2, col: 'stone' }); });
+      for (let i = 0; i < 5; i++) { const g = new THREE.DodecahedronGeometry(.18 + R() * .22, 0); T.planarUV(g, .5); put(g, Q.sandy, x + (R() - .5) * (along === 'x' ? len : 2.4), .12, z + (R() - .5) * (along === 'x' ? 2.4 : len), R() * 3, R() * 3, 0); }
+    }
+    function column(x, z, h = 4.2, broken = false) {
+      const hh = broken ? h * (.35 + R() * .3) : h, g = new THREE.CylinderGeometry(.32, .38, hh, 14); T.planarUV(g, 1); put(g, Q.sandy, x, hh / 2 + .3, z);
+      box(x, 0, z, 1, .3, 1, M.stone, { tile: 1 }); if (!broken) box(x, hh + .3, z, .95, .32, .95, M.stone, { tile: 1 });
+      solid(x - .45, x + .45, z - .45, z + .45, hh + .6, 'stone');
+    }
+    function barrel(x, z, y = 0) { const g = new THREE.CylinderGeometry(.42, .38, 1.05, 14); T.planarUV(g, .8); put(g, M.woodDark, x, y + .525, z); for (const yy of [.2, .85]) { const r = new THREE.TorusGeometry(.42, .025, 4, 18); r.rotateX(Math.PI / 2); put(r, M.steel, x, y + yy, z); } solid(x - .42, x + .42, z - .42, z + .42, y + 1.05, 'wood', y); }
+    function urn(x, z, s = 1) { const pts = [[0, 0], [.22, 0], [.34, .25], [.36, .5], [.26, .78], [.13, .9], [.16, 1.02], [0, 1.02]].map(([a, b]) => new THREE.Vector2(a * s, b * s)); const g = new THREE.LatheGeometry(pts, 14); T.planarUV(g, .6); put(g, Q.clay, x, 0, z); solid(x - .35 * s, x + .35 * s, z - .35 * s, z + .35 * s, 1 * s, 'stone'); }
+    function canopy(x, z, w, d, mat, h = 2.7) { // fabric shade on four poles (only the poles block)
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { const px = x + a * (w / 2 - .1), pz = z + b * (d / 2 - .1); put(new THREE.CylinderGeometry(.05, .06, h, 6), M.woodDark, px, h / 2, pz); solid(px - .08, px + .08, pz - .08, pz + .08, h, 'wood'); }
+      const g = new THREE.PlaneGeometry(w + .3, d + .3, 6, 6); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, -Math.cos(p.getX(k) / (w + .3) * Math.PI) * .18 - .1); g.computeVertexNormals();
+      put(g, mat, x, h + .15, z);
+    }
+    function tent(x, z, w, d, mat) { // bedouin tent: pitched cloth roof, closed back, open front facing the plaza
+      const geo = new THREE.CylinderGeometry(d / Math.sqrt(3), d / Math.sqrt(3), w, 3, 1, true); geo.rotateZ(Math.PI / 2); geo.scale(1, .55, 1); geo.computeBoundingBox();
+      T.planarUV(geo, 1.2); put(geo, mat, x, -geo.boundingBox.min.y, z);
+      box(x, 0, z + d / 2 - .1, w, 1.4, .08, mat, { tile: 1.2 }); solid(x - w / 2, x + w / 2, z + d / 2 - .3, z + d / 2, 1.6, 'fabric');
+      for (const a of [-1, 1]) { put(new THREE.CylinderGeometry(.05, .05, 2.2, 6), M.woodDark, x + a * (w / 2 - .1), 1.1, z - d / 2 + .2); solid(x + a * (w / 2 - .1) - .08, x + a * (w / 2 - .1) + .08, z - d / 2 + .12, z - d / 2 + .28, 2.2, 'wood'); }
+      for (let i = 0; i < 2; i++) inst('rug', new THREE.BoxGeometry(1.6, .03, 1), [Q.tentA, Q.tentC][i], x + (i - .5) * 1.8, .015, z - .3, R() * .3);
+    }
+    function well(x, z, r = 1.2) {
+      const g = new THREE.CylinderGeometry(r, r + .1, .9, 24, 1, true); T.planarUV(g, 1.2); put(g, M.stone, x, .45, z);
+      const t = new THREE.TorusGeometry(r, .14, 6, 24); t.rotateX(Math.PI / 2); put(t, M.stone, x, .9, z);
+      put(new THREE.CircleGeometry(r - .05, 24).rotateX(-Math.PI / 2), Q.dark, x, .5, z, 0, 0, 0, false);
+      for (const a of [-1, 1]) put(new THREE.BoxGeometry(.14, 2.2, .14), M.woodDark, x + a * r, 1.1, z);
+      put(new THREE.CylinderGeometry(.06, .06, 2 * r + .3, 8).rotateZ(Math.PI / 2), M.woodDark, x, 2.1, z);
+      solid(x - r - .1, x + r + .1, z - r - .1, z + r + .1, .9, 'stone');
+    }
+    function oasisPalm(x, z, h = 7) { palm(x, z, h); solid(x - .22, x + .22, z - .22, z + .22, 4, 'wood'); }
+
+    // ----- perimeter fort walls (outside the playable bounds) -----
+    mud(-52, 50, -52, -44.5, 12, { color: 'mud', faces: 's' }); mud(-52, 50, 38, 47, 10, { color: 'clay', faces: 'n' });
+    mud(-54, -43.6, -44.5, 38, 11, { color: 'mud', faces: 'e' }); mud(39.6, 50, -44.5, 38, 11, { color: 'sandy', faces: 'w' });
+    for (const [x, z] of [[-48, -48], [45, -48], [-48, 42], [45, 42]]) { box(x, 0, z, 7, 17, 7, Q.mud, { tile: 3 }); for (let a = 0; a < 4; a++) inst('crenmud', crenGeo, Q.mud, x + [-2.6, 2.6, 0, 0][a], 17.3, z + [0, 0, -2.6, 2.6][a]); }
+    // ----- blocks between the lanes -----
+    mud(-22, -10, 9, 34, 9, { color: 'mud' });
+    mud(10, 20, 9, 34, 8.5, { color: 'sandy' });
+    mud(-43.6, -35, 9, 34, 7, { color: 'clay', faces: 'e' });
+    mud(30, 39.6, 9, 34, 9, { color: 'rose', faces: 'w' });
+    mud(-22, -12, -21, -11.5, 8, { color: 'sandy' }); mud(-22, -12, -8.5, 0, 8, { color: 'sandy' });
+    box(-17, 3.4, -10, 10, 4.6, 3.2, Q.sandy, { tile: 3, col: 'plaster' });       // bridge room over the A link passage
+    mud(10, 20, -22, -12.5, 8.5, { color: 'mud' }); mud(10, 20, -9.5, -1, 8.5, { color: 'mud' });
+    box(15, 3.4, -11, 10, 5.1, 3.2, Q.mud, { tile: 3, col: 'plaster' });          // bridge room over the B link passage
+    mud(-22, -10, -44.5, -30, 11, { color: 'clay' }); mud(10, 20, -44.5, -30, 11, { color: 'clay' });
+    mud(-43.6, -22, -44.5, -31, 12, { color: 'mud', faces: 's' }); mud(20, 39.6, -44.5, -30, 12, { color: 'rose', faces: 's' });
+    // distant dunes and mesas beyond the walls
+    const duneMat = Q.sand;
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, r = 95 + R() * 50, g = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(22 + R() * 30, 5 + R() * 9, 14 + R() * 18); T.planarUV(g, 6); put(g, duneMat, Math.cos(a) * r, -.5, Math.sin(a) * r, 0, a, 0, false); }
+    for (let i = 0; i < 6; i++) { const a = -2.2 + i * .5, r = 190 + R() * 40; box(Math.cos(a) * r, 0, Math.sin(a) * r, 30 + R() * 30, 22 + R() * 22, 26 + R() * 20, Q.clay, { tile: 8 }); }
+
+    // ----- attackers: caravan camp (south) -----
+    well(0, 25.5);
+    tent(-8.2, 34.4, 5, 4, Q.tentA); tent(8.2, 34.4, 5, 4, Q.tentB);
+    oasisPalm(-9, 29.2, 8); oasisPalm(9, 29.6, 7.5);
+    barrel(-3.8, 36.6); barrel(-2.9, 36.9); crate(3.6, 0, 36.6, 1.1);
+    lamp(-9.4, 21, Math.PI / 2); lamp(9.4, 19, -Math.PI / 2);
+    sign(0, 6.2, 37.98, 7, 1.4, Math.PI, T.signTexture('ATTACKERS', { fg: '#ffb27a', glow: '#ff7a3c', font: '900 80px Inter, Arial' }), true);
+    // ----- mid lane (south): spice market -----
+    stall(-8.3, 22, 1, Math.PI / 2);
+    canopy(8, 27, 2.8, 3.6, Q.tentA); urn(8.4, 25.6); urn(7.6, 28.4, .8);
+    barrel(-8.6, 13); barrel(8.8, 14.2); crate(-8.4, 0, 30.6, 1.2);
+    for (const z of [12, 20, 28]) cable(new THREE.Vector3(-10, 7.5, z), new THREE.Vector3(10, 7.5, z), 1.1, 9);
+    // ----- A main street -----
+    canopy(-24, 20, 3, 3, Q.tentB); crate(-24, 0, 20, 1.1); urn(-25.2, 18.9);
+    barrel(-34, 27); barrel(-34, 26.1); crate(-33.6, 0, 14.5, 1.3); crate(-33.6, 1.3, 14.5, 1.1);
+    ruin(-28.5, 11.5, 'x', 4, [1.1, 1.4, 1]);
+    oasisPalm(-23.4, 31, 7);
+    lamp(-34.6, 32, Math.PI / 2); lamp(-22.6, 12, -Math.PI / 2);
+    sign(-22.02, 4.2, 25, 4, 1.6, -Math.PI / 2, T.signTexture(['A  ◀'], { fg: '#ffffff', font: '900 96px Inter, Arial', bg: 'rgba(60,34,20,.85)' }));
+    // ----- B main street -----
+    canopy(28, 16, 3, 3, Q.tentC); barrel(28, 16);
+    crate(21, 0, 27, 1.2); crate(21, 0, 28.2, 1.2); crate(21, 1.2, 27.6, 1);
+    urn(29, 30); urn(28.6, 31, .8);
+    lamp(29.4, 24, -Math.PI / 2); lamp(20.6, 13, Math.PI / 2);
+    sign(20.02, 4.2, 26, 4, 1.6, Math.PI / 2, T.signTexture(['▶  B'], { fg: '#ffffff', font: '900 96px Inter, Arial', bg: 'rgba(60,34,20,.85)' }));
+    // ----- crossing between the halves (z 0..9) -----
+    ruin(-17, 4.5, 'x', 4, [1.2, 1.6]); crate(15, 0, 4, 1.2); crate(16.2, 0, 4.4, 1); barrel(-3, 2.4);
+    oasisPalm(-27, 4, 8.5); oasisPalm(25, 3.5, 7);
+    // ----- mid: the oasis -----
+    { const x0 = -4.5, x1 = 2.5, z0 = -16.5, z1 = -11.5, t = .5, h = .55;
+      box((x0 + x1) / 2, 0, z0 + t / 2, x1 - x0, h, t, M.stone, { tile: 1, col: 'stone' }); box((x0 + x1) / 2, 0, z1 - t / 2, x1 - x0, h, t, M.stone, { tile: 1, col: 'stone' });
+      box(x0 + t / 2, 0, (z0 + z1) / 2, t, h, z1 - z0 - 2 * t, M.stone, { tile: 1, col: 'stone' }); box(x1 - t / 2, 0, (z0 + z1) / 2, t, h, z1 - z0 - 2 * t, M.stone, { tile: 1, col: 'stone' });
+      put(new THREE.PlaneGeometry(x1 - x0 - 2 * t, z1 - z0 - 2 * t).rotateX(-Math.PI / 2), Q.water, (x0 + x1) / 2, .38, (z0 + z1) / 2, 0, 0, 0, false);
+      solid(x0 + t, x1 - t, z0 + t, z1 - t, .55, 'stone');
+      for (const [x, z, hh] of [[-6.2, -18, 8], [4.2, -18.4, 7], [-6.4, -9.6, 7.5], [4.6, -9.8, 8.5], [-1, -19.5, 6.5]]) oasisPalm(x, z, hh);
+      bush(-6, -14, 1.6, 2); bush(4.4, -14, 1.6, 2);
+    }
+    ruin(-7, -25, 'x', 4, [1.3, 1.1, 1.5]); ruin(6, -23.5, 'z', 3.6, [1.2, 1.4]); crate(-10.6, 0, -4, 1.2); barrel(8.8, -27);
+    // ----- A site: the ruined fort courtyard -----
+    platform(-43.4, -37.2, -30.6, -24, 3.4, { rails: 's', mat: M.stone });
+    stairs(-37.2, -33.6, -27.6, -25.4, 'w', 3.4, M.stone);
+    for (const [x, z] of [[-31.4, -19], [-27.4, -19], [-31.4, -11.5], [-27.4, -11.5]]) column(x, z, 4.4, R() < .4);
+    ruin(-35.5, -13, 'z', 6, [2.6, 1.5, 2.2]); ruin(-25.5, -23.5, 'x', 5, [1.2, 2.4, 1.6]); ruin(-29, -5.5, 'x', 4, [1.1, 1.3]);
+    crate(-39, 0, -8.5, 1.3); crate(-39, 1.3, -8.5, 1.1); crate(-40.3, 0, -9, 1.2);
+    barrel(-40.5, -18); barrel(-40.4, -17.1); urn(-23.8, -9.5); urn(-23.4, -10.6, .8);
+    groundDecal(-29.4, -15.2, 6, 6, T.signTexture('A', { w: 256, h: 256, fg: 'rgba(255,214,90,.9)', font: '900 230px Inter, Arial' }), 0);
+    sign(-43.58, 3.2, -14, 4, 4, Math.PI / 2, T.graffiti(1, 13));
+    // ----- B site: the caravanserai -----
+    archWall(35.6, -16, 20, 3.4, .5, 'z', 5, Q.rose);
+    platform(35.35, 39.6, -26, -6, 3.4, { rails: 'w', pillars: false, mat: M.stone });
+    stairs(36.2, 39.4, -6, -1.6, 'n', 3.4, M.stone);
+    stall(25.8, -19, 0, 0); stall(31.5, -7.5, 1, 0);
+    box(26.5, 0, -13, 3, 1.2, 3, M.stone, { tile: 1.5, col: 'stone' }); put(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), Q.water, 26.5, 1.05, -13, 0, 0, 0, false);
+    crate(33, 0, -20.5, 1.2); crate(34.2, 0, -20.5, 1.2); crate(33.6, 1.2, -20.5, 1.1);
+    barrel(23.6, -6.5); barrel(24.5, -7.2); box(31, 0, -25, 4, 1.1, .6, M.stone, { tile: 1.5, col: 'stone' });
+    oasisPalm(22.6, -26, 7.5);
+    groundDecal(30.4, -13, 6, 6, T.signTexture('B', { w: 256, h: 256, fg: 'rgba(120,235,255,.9)', font: '900 230px Inter, Arial' }), 0);
+    sign(39.58, 6.4, -16, 7, 1.4, -Math.PI / 2, T.signTexture('CARAVANSERAI', { fg: '#ffe2b0', glow: '#ff9a3c', font: '900 64px Inter, Arial' }), true);
+    // ----- defenders: fort gate (north) -----
+    archWall(0, -38.6, 18, 6.5, 1, 'x', 1, Q.mud, { ow: 10.8, oh: 5.4 });
+    sign(0, 5.9, -38.05, 6, 1.1, 0, T.signTexture('DEFENDERS', { fg: '#9ff3ff', glow: '#38e8ff', font: '900 80px Inter, Arial' }), true);
+    oasisPalm(-8, -32.5, 7); oasisPalm(8, -32, 7.5); barrel(-16.6, -26.4); crate(16.6, 0, -26.4, 1.2);
+    lamp(-9.4, -28, Math.PI / 2); lamp(9.4, -28, -Math.PI / 2);
+  }
+
   // ---------- flush batches and instances ----------
   for (const { mat, shadow, list } of batches.values()) {
     const g = mergeGeometries(list, false); if (!g) continue; g.computeBoundingSphere();
@@ -364,9 +558,21 @@ export function buildMap(scene, { lowSpec }) {
     im.computeBoundingSphere(); scene.add(im);
   }
 
+  if (QASR) return {
+    colliders, bounds: BOUNDS, name: 'Qasr Dunes',
+    spawns: { attack: new THREE.Vector3(0, 0, 34), defend: [[0, -35], [-4, -36], [4, -36], [-14, -25], [14, -25], [-32, -26], [-38, -12], [28, -26], [34, -28], [0, -21], [-2, -31], [2, -27]] },
+    sites: { A: { x: -29.5, z: -15, hx: 7, hz: 9 }, B: { x: 30, z: -13, hx: 7.5, hz: 9 } },
+    holds: [{ x: -32, z: -22, site: 'A' }, { x: -37, z: -6.5, site: 'A' }, { x: 29, z: -21, site: 'B' }, { x: 34, z: -4, site: 'B' }, { x: -2, z: -21, site: 'mid' }],
+    labels: [{ text: 'A', x: -29.5, z: -12 }, { text: 'B', x: 30, z: -13 }, { text: 'OASIS', x: -1, z: -21, color: 'rgba(200,220,235,.55)' }],
+  };
   const spawns = {
     attack: new THREE.Vector3(0, 0, 35),
     defend: [[0, -34], [-4, -35], [4, -35], [-12, -27], [12, -27], [-30, -20], [-36, -8], [26, -20], [34, -8], [0, -14], [-2, -30], [2, -26]],
   };
-  return { colliders, bounds: BOUNDS, spawns };
+  return {
+    colliders, bounds: BOUNDS, spawns, name: 'Solenne Bay',
+    sites: { A: { x: -31, z: -15, hx: 7, hz: 9 }, B: { x: 32, z: -14, hx: 7.5, hz: 10 } },
+    holds: [{ x: -30, z: -20, site: 'A' }, { x: -35.5, z: -8.5, site: 'A' }, { x: 28, z: -19, site: 'B' }, { x: 34.5, z: -7, site: 'B' }, { x: -4, z: -16, site: 'mid' }],
+    labels: [{ text: 'A', x: -31, z: -12 }, { text: 'B', x: 30, z: -14 }, { text: 'MID', x: -5, z: -21, color: 'rgba(200,220,235,.55)' }],
+  };
 }

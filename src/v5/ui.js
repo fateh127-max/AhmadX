@@ -13,17 +13,18 @@ const SVG = {
   head: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="3.2"/></svg>',
 };
 export const MODES = [
-  { id: 'waves', name: 'Wave Assault', tag: 'SOLO • 8 WAVES', text: 'Hold Solenne Bay against eight squads that grow bigger and smarter. Earn credits for every kill and buy between waves.' },
+  { id: 'waves', name: 'Wave Assault', tag: 'SOLO • 8 WAVES', text: 'Hold the map against eight squads that grow bigger and smarter. Earn credits for every kill and buy between waves.' },
   { id: 'tactical', name: 'Tactical 5v5', tag: 'PLANT / DEFUSE · FIRST TO 5', text: 'You and four bots attack, then defend after half-time. Plant the charge at A or B, or stop it. One life per round, buy with your round economy.' },
   { id: 'tdm', name: 'Team Deathmatch', tag: '5v5 · FIRST TO 40', text: 'Two squads, instant respawns at your team base. First team to 40 eliminations wins.' },
-  { id: 'dm', name: 'Deathmatch', tag: 'FREE FOR ALL · FIRST TO 25', text: 'Everyone against everyone across the whole bay. First to 25 eliminations or the top score after 6 minutes wins.' },
+  { id: 'dm', name: 'Deathmatch', tag: 'FREE FOR ALL · FIRST TO 25', text: 'Everyone against everyone across the whole map. First to 25 eliminations or the top score after 6 minutes wins.' },
   { id: 'practice', name: 'Practice Range', tag: 'TRAINING', text: 'Bots patrol and react but never fire back. Unlimited ammo and a free buy menu to try every weapon.' },
 ];
 const fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 export class UI {
-  constructor(root, { icons, settings, sfx, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout, onCloseBuy }) {
-    this.icons = icons; this.settings = settings; this.cb = { onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout, onCloseBuy };
+  constructor(root, { icons, settings, sfx, maps = [], mapId = 'solenne', onMap, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout, onCloseBuy }) {
+    this.icons = icons; this.settings = settings; this.maps = maps; this.mapId = mapId; this.mapName = (maps.find(m => m.id === mapId) || { name: 'Solenne Bay' }).name;
+    this.cb = { onMap, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout, onCloseBuy };
     this.mode = 'waves'; this.loadout = { primary: settings.primary || 'talon', secondary: settings.secondary || 'viper', agent: settings.agent || 'vesper' };
     const div = document.createElement('div'); div.id = 'ui'; root.appendChild(div); this.root = div;
     div.innerHTML = this.menuHTML() + this.hudHTML() + this.overlayHTML();
@@ -39,14 +40,15 @@ export class UI {
     const diffs = ['Easy', 'Normal', 'Hard', 'Elite'];
     return `<div id="mm" class="mm"><div class="mm-shade"></div>
     <div class="mm-left">
-      <div class="mm-logo">AHMAD<span>X</span></div><div class="mm-tag">TACTICAL OPERATIONS · SOLENNE BAY</div>
+      <div class="mm-logo">AHMAD<span>X</span></div><div class="mm-tag">TACTICAL OPERATIONS · ${this.mapName.toUpperCase()}</div>
       <nav id="mmNav"><a data-p="play" class="on"><i>01</i>Play</a><a data-p="loadout"><i>02</i>Loadout</a><a data-p="settings"><i>03</i>Settings</a><a data-p="controls"><i>04</i>Controls</a></nav>
-      <div class="mm-load"><div class="bar"><i id="loadFill"></i></div><span id="loadTxt">Preparing Solenne Bay…</span></div>
+      <div class="mm-load"><div class="bar"><i id="loadFill"></i></div><span id="loadTxt">Preparing ${this.mapName}…</span></div>
     </div>
     <div class="mm-right">
       <section data-p="play" class="on"><h2>Select mode</h2>
         <div class="modes">${MODES.map((m, i) => `<div class="mode${i ? '' : ' on'}" data-mode="${m.id}"><div class="mtag">${m.tag}</div><div class="mname">${m.name}</div><p>${m.text}</p></div>`).join('')}</div>
-        <div class="chips"><span>Bot difficulty</span>${diffs.map(d => `<b data-d="${d}" class="${d === (this.settings.difficulty || 'Normal') ? 'on' : ''}">${d}</b>`).join('')}</div>
+        <div class="chiprow"><div class="chips maps"><span>Map</span>${this.maps.map(m => `<b data-map="${m.id}" title="${m.text}" class="${m.id === this.mapId ? 'on' : ''}">${m.name}</b>`).join('')}</div>
+        <div class="chips diff"><span>Bot difficulty</span>${diffs.map(d => `<b data-d="${d}" class="${d === (this.settings.difficulty || 'Normal') ? 'on' : ''}">${d}</b>`).join('')}</div></div>
         <div class="mm-sel" id="mmSel"></div>
         <button class="cta" id="startBtn" disabled>LOADING…</button>
       </section>
@@ -68,7 +70,8 @@ export class UI {
       root.querySelectorAll('.mm-right section').forEach(s => s.classList.toggle('on', s.dataset.p === a.dataset.p));
     });
     root.querySelectorAll('.mode').forEach(m => m.onclick = () => { this.mode = m.dataset.mode; root.querySelectorAll('.mode').forEach(o => o.classList.toggle('on', o === m)); this.renderSel(); });
-    root.querySelectorAll('.chips b').forEach(c => c.onclick = () => { this.settings.difficulty = c.dataset.d; root.querySelectorAll('.chips b').forEach(o => o.classList.toggle('on', o === c)); this.cb.onLoadout(); this.renderSel(); });
+    root.querySelectorAll('.chips.diff b').forEach(c => c.onclick = () => { this.settings.difficulty = c.dataset.d; root.querySelectorAll('.chips.diff b').forEach(o => o.classList.toggle('on', o === c)); this.cb.onLoadout(); this.renderSel(); });
+    root.querySelectorAll('.chips.maps b').forEach(c => c.onclick = () => { if (c.dataset.map === this.mapId) return; root.querySelectorAll('.chips.maps b').forEach(o => o.classList.toggle('on', o === c)); $('loadTxt').textContent = 'Loading ' + c.textContent + '…'; this.cb.onMap && this.cb.onMap(c.dataset.map); });
     $('startBtn').onclick = () => { if (!$('startBtn').disabled) this.cb.onPlay(this.mode, { ...this.loadout }); };
     const card = (w, slot) => `<div class="wcard${this.loadout[slot] === w.id ? ' on' : ''}" data-id="${w.id}" data-slot="${slot}"><img src="${this.icons[w.id]}" alt=""><b>${w.name}</b><small>${w.cls}</small></div>`;
     const render = () => {
@@ -87,7 +90,7 @@ export class UI {
   renderSel() {
     const m = MODES.find(m => m.id === this.mode);
     const ag = AGENTS.find(a => a.id === this.loadout.agent) || AGENTS[0];
-    this.$('mmSel').innerHTML = `<span>${m.name}</span><span style="color:${ag.color}">${ag.name}</span><span>${this.settings.difficulty || 'Normal'} bots</span><span><img src="${this.icons[this.loadout.primary]}">${BYID[this.loadout.primary].name}</span><span><img src="${this.icons[this.loadout.secondary]}">${BYID[this.loadout.secondary].name}</span>`;
+    this.$('mmSel').innerHTML = `<span>${this.mapName}</span><span>${m.name}</span><span style="color:${ag.color}">${ag.name}</span><span>${this.settings.difficulty || 'Normal'} bots</span><span><img src="${this.icons[this.loadout.primary]}">${BYID[this.loadout.primary].name}</span><span><img src="${this.icons[this.loadout.secondary]}">${BYID[this.loadout.secondary].name}</span>`;
   }
   statsHTML(w) {
     const bar = (lab, v) => `<div class="st"><span>${lab}</span><div><i style="width:${Math.round(Math.max(.04, Math.min(1, v)) * 100)}%"></i></div></div>`;

@@ -2,6 +2,8 @@
 // harbour ambience, announcer and menu sounds, on separate volume buses.
 let ctx = null, noise = null, master = null, bus = {};
 const vol = { master: .8, sfx: 1, amb: .6, voice: .9, ui: .7 };
+let ambTheme = 'coast';
+export function setAmbienceTheme(t) { ambTheme = t; }
 
 export function initAudio() {
   if (ctx) { ctx.resume?.(); return; }
@@ -111,9 +113,13 @@ export function announce(text, kind = 'info') {
 // Harbour ambience: sea swell, wind and occasional gulls
 function startAmbience() {
   const mk = (freq, type, q, v) => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = v; s.connect(f); f.connect(g); g.connect(bus.amb); s.start(); return g; };
-  const sea = mk(420, 'lowpass', .5, .12), wind = mk(1200, 'bandpass', .4, .035);
+  const desert = ambTheme === 'desert';
+  // desert: no sea, a stronger dry wind with sand hiss and the odd distant hawk
+  const sea = desert ? mk(260, 'lowpass', .4, .05) : mk(420, 'lowpass', .5, .12), wind = desert ? mk(900, 'bandpass', .5, .07) : mk(1200, 'bandpass', .4, .035);
+  if (desert) mk(5200, 'highpass', .3, .006);
   const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = .09; lg.gain.value = .07; lfo.connect(lg); lg.connect(sea.gain); lfo.start();
   const lfo2 = ctx.createOscillator(), lg2 = ctx.createGain(); lfo2.frequency.value = .05; lg2.gain.value = .02; lfo2.connect(lg2); lg2.connect(wind.gain); lfo2.start();
+  if (desert) { const hawk = () => { if (!ctx) return; tone(2300, .9, { type: 'sine', v: .012, out: bus.amb, to: 1400 }); setTimeout(hawk, 16000 + Math.random() * 20000); }; setTimeout(hawk, 8000); return; }
   const gull = () => { if (!ctx) return; const n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) tone(1500 + Math.random() * 300, .22, { type: 'sine', v: .018, out: bus.amb, delay: i * .27, to: 1050 }); setTimeout(gull, 9000 + Math.random() * 14000); };
   setTimeout(gull, 5000);
 }

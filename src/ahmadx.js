@@ -6,7 +6,7 @@ import './v5/style-v5.css';
 import './v5/ui.css';
 import { UI, Minimap } from './v5/ui.js';
 import { setMaxAnisotropy } from './v5/textures.js';
-import { buildMap } from './v5/map.js';
+import { buildMap, MAPS } from './v5/map.js';
 import { setupEnvironment } from './v5/env.js';
 import { Post, ORDER } from './v5/post.js';
 import { NavGrid } from './v5/nav.js';
@@ -35,9 +35,11 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .62;
 app.prepend(renderer.domElement);
 setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
-const env = setupEnvironment(scene, renderer, { lowSpec });
-const post = new Post(renderer, scene, camera, env.sun);
 const settings = loadSettings();
+const MAP_ID = MAPS.some(m => m.id === QA.get('map')) ? QA.get('map') : MAPS.some(m => m.id === settings.map) ? settings.map : 'solenne';
+const env = setupEnvironment(scene, renderer, { lowSpec, theme: MAP_ID === 'qasr' ? 'desert' : 'coast' });
+SFX.setAmbienceTheme(MAP_ID === 'qasr' ? 'desert' : 'coast');
+const post = new Post(renderer, scene, camera, env.sun);
 let gfx = QA.get('gfx') || settings.gfx || (lowSpec ? 'Low' : 'High'); settings.gfx = gfx;
 post.apply(gfx);
 
@@ -45,18 +47,18 @@ post.apply(gfx);
 const ICONS = weaponIcons(renderer, WEAPONS.map(w => w.id));
 const svgIcon = svg => 'data:image/svg+xml;utf8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" fill="white" color="white" '));
 ICONS.fire = svgIcon(ABILITY_SVG.fire);
-const ui = new UI(app, { icons: ICONS, settings, sfx: SFX,
+const ui = new UI(app, { icons: ICONS, settings, sfx: SFX, maps: MAPS, mapId: MAP_ID, onMap: id => { if (id === MAP_ID) return; settings.map = id; saveSettings(settings); const u = new URL(location.href); u.searchParams.delete('map'); location.replace(u); },
   onPlay: (mode, lo) => startGame(mode, lo), onOpenSettings: () => openSettings(), onLoadout: () => saveSettings(settings),
   onBuy: id => buy(id), onCloseBuy: () => closeBuy() });
 
 // ---------- map (built after the menu paints: textures are generated in code) ----------
 let colliders = [], bounds = null, spawns = null, nav = null, minimap = null;
 setTimeout(() => {
-  const m = buildMap(scene, { lowSpec });
-  colliders = m.colliders; bounds = m.bounds; spawns = m.spawns;
+  const m = buildMap(scene, { lowSpec, map: MAP_ID });
+  colliders = m.colliders; bounds = m.bounds; spawns = m.spawns; SITES = m.sites; HOLDS = m.holds;
   nav = new NavGrid(colliders, { ...bounds, cell: 1 }); buildGrid();
   if (gfx !== 'Low') addDust();
-  minimap = new Minimap(document.getElementById('mini'), colliders, bounds, [{ text: 'A', x: -31, z: -12 }, { text: 'B', x: 30, z: -14 }, { text: 'MID', x: -5, z: -21, color: 'rgba(200,220,235,.55)' }]);
+  minimap = new Minimap(document.getElementById('mini'), colliders, bounds, m.labels);
   markReady();
 }, 60);
 let dust = null;
@@ -426,8 +428,8 @@ const enemyCtx = {
 const CALLSIGNS = ['ROOK', 'KESTREL', 'MAKO', 'JACKAL', 'SABLE', 'ONYX', 'HUSK', 'DRIFT', 'GRIM', 'VANTA', 'EMBER', 'TALUS', 'CORVO', 'LYNX'];
 const BASE = { atk: { x: 0, z: 32, face: 0 }, def: { x: 0, z: -31, face: Math.PI } };
 const BASE_PTS = { atk: [[-3, 34], [0, 32], [3, 34], [-5, 31], [5, 31], [0, 35.5]], def: [[-3, -34], [0, -31], [3, -34], [-5, -35], [5, -35], [0, -27]] };
-const SITES = { A: { x: -31, z: -15, hx: 7, hz: 9 }, B: { x: 32, z: -14, hx: 7.5, hz: 10 } };
-const HOLDS = [{ x: -30, z: -20, site: 'A' }, { x: -35.5, z: -8.5, site: 'A' }, { x: 28, z: -19, site: 'B' }, { x: 34.5, z: -7, site: 'B' }, { x: -4, z: -16, site: 'mid' }];
+let SITES = { A: { x: -31, z: -15, hx: 7, hz: 9 }, B: { x: 32, z: -14, hx: 7.5, hz: 10 } }; // replaced by the map's own sites once it is built
+let HOLDS = [{ x: -30, z: -20, site: 'A' }, { x: -35.5, z: -8.5, site: 'A' }, { x: 28, z: -19, site: 'B' }, { x: 34.5, z: -7, site: 'B' }, { x: -4, z: -16, site: 'mid' }];
 const inSite = (p, k) => { const S = SITES[k]; return Math.abs(p.x - S.x) < S.hx && Math.abs(p.z - S.z) < S.hz; };
 function entry(name, team, look) { return { agent: AGENTS[Math.floor(Math.random() * AGENTS.length)], name, team, look, kills: 0, deaths: 0, credits: 800, tier: 0, e: null, isPlayer: false, respawnT: 0, off: { x: (Math.random() - .5) * 6, z: (Math.random() - .5) * 6 }, delay: 0 }; }
 function spawnEntry(en, x, z, face) {
@@ -740,7 +742,7 @@ const touch = IS_TOUCH ? setupTouch(app, {
 }) : null;
 
 // QA hooks for automated screenshots (?cam=x,y,z,yawDeg,pitchDeg)
-window.__ahmadx = { rayCheck(n = 400) { let bad = 0; for (let i = 0; i < n; i++) { const o = new THREE.Vector3(BOUNDS.minX + Math.random() * 80, .2 + Math.random() * 6, BOUNDS.minZ + Math.random() * 75), d = new THREE.Vector3(Math.random() - .5, (Math.random() - .5) * .4, Math.random() - .5).normalize(); const a = rayWorld(o, d, 90); rayWorld.brute = true; const b = rayWorld(o, d, 90); rayWorld.brute = false; if (!!a !== !!b || (a && Math.abs(a.t - b.t) > 1e-6)) bad++; } return bad; }, get info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, colliders: colliders.length }; }, keys, ui, get abilities() { return abilities; }, get roster() { return roster; }, get phase() { return phase; }, get device() { return device; }, plant() { if (device && device.state === 'carried') plantAt(new THREE.Vector3(SITES[site].x, 0, SITES[site].z), me); }, skipPhase() { phaseT = .01; }, showSettings() { panel.show(); }, openBuy, skipBuy() { if (phase === 'buy') startLive(); }, scoreboard() { ui.scoreboard(true, scoreboardData()); }, end(w) { endGame(w); }, kill(i = 0) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e && soldiers.damage(e, 999, new THREE.Vector3(0, 0, -1))) registerKill(me, e.entry, W().id, true); }, hurt(v) { hurt(v, soldiers.list[0]); }, drop: () => dropWeapon(), useAbility: k => { abilities.use(k); hud(); }, botCast(i, id) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e) abilities.botCast(e, id, P.clone()); }, get state() { return { feet, eyeH, crouching, ads, shotIndex }; }, get pos() { return [P.x, P.y, P.z]; }, setView(x, y, z, yd, pd) { P.set(x, y, z); feet = y - eyeHeight; yaw = THREE.MathUtils.degToRad(yd); pitch = THREE.MathUtils.degToRad(pd); }, get soldiers() { return soldiers; } };
+window.__ahmadx = { navCheck() { const pts = { atkSpawn: [spawns.attack.x, spawns.attack.z], ...Object.fromEntries(Object.entries(SITES).map(([k, v]) => ['site' + k, [v.x, v.z]])), ...Object.fromEntries(HOLDS.map((h, i) => ['hold' + i, [h.x, h.z]])), ...Object.fromEntries(spawns.defend.map((p, i) => ['def' + i, p])), ...Object.fromEntries(['atk', 'def'].flatMap(k => BASE_PTS[k].map((p, i) => [k + 'Base' + i, p]))) }; const out = {}; for (const [k, [x, z]] of Object.entries(pts)) { const free = nav.free(nav.idx(x, z)); const path = nav.path(spawns.attack.x, spawns.attack.z, x, z, 20000); if (!free || !path) out[k] = { free, path: !!path }; } return out; }, rayCheck(n = 400) { let bad = 0; for (let i = 0; i < n; i++) { const o = new THREE.Vector3(BOUNDS.minX + Math.random() * 80, .2 + Math.random() * 6, BOUNDS.minZ + Math.random() * 75), d = new THREE.Vector3(Math.random() - .5, (Math.random() - .5) * .4, Math.random() - .5).normalize(); const a = rayWorld(o, d, 90); rayWorld.brute = true; const b = rayWorld(o, d, 90); rayWorld.brute = false; if (!!a !== !!b || (a && Math.abs(a.t - b.t) > 1e-6)) bad++; } return bad; }, get info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, colliders: colliders.length }; }, keys, ui, get abilities() { return abilities; }, get roster() { return roster; }, get phase() { return phase; }, get device() { return device; }, plant() { if (device && device.state === 'carried') plantAt(new THREE.Vector3(SITES[site].x, 0, SITES[site].z), me); }, skipPhase() { phaseT = .01; }, showSettings() { panel.show(); }, openBuy, skipBuy() { if (phase === 'buy') startLive(); }, scoreboard() { ui.scoreboard(true, scoreboardData()); }, end(w) { endGame(w); }, kill(i = 0) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e && soldiers.damage(e, 999, new THREE.Vector3(0, 0, -1))) registerKill(me, e.entry, W().id, true); }, hurt(v) { hurt(v, soldiers.list[0]); }, drop: () => dropWeapon(), useAbility: k => { abilities.use(k); hud(); }, botCast(i, id) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e) abilities.botCast(e, id, P.clone()); }, get state() { return { feet, eyeH, crouching, ads, shotIndex }; }, get pos() { return [P.x, P.y, P.z]; }, setView(x, y, z, yd, pd) { P.set(x, y, z); feet = y - eyeHeight; yaw = THREE.MathUtils.degToRad(yd); pitch = THREE.MathUtils.degToRad(pd); }, get soldiers() { return soldiers; } };
 
 // ---------- operator abilities ----------
 abilities = new AbilitySystem({ scene, get colliders() { return colliders; }, soldiers: () => soldiers, playerTeam: () => playerTeam, eye: () => P, yaw: () => yaw, pitch: () => pitch, rayWorld, losClear, sfx: SFX,
