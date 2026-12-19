@@ -102,7 +102,7 @@ export class SoldierSystem {
   clear() { for (const e of [...this.list, ...this.corpses]) this.scene.remove(e.holder); this.list.length = 0; this.corpses.length = 0; }
 
   damage(e, amount, fromDir) {
-    if (e.dead) return false;
+    if (e.dead || e.protectT > 0) return false;
     e.hp -= amount; e.flinch = Math.min(1, e.flinch + .6 + amount / 120); e.flinchSide = Math.random() < .5 ? 1 : -1;
     if (fromDir) { e.staggerDir.set(fromDir.x, 0, fromDir.z).normalize(); e.stagger = Math.min(1, .4 + amount / 80); }
     if (e.state === 'hide' || e.state === 'patrol' || e.state === 'investigate') { e.state = 'engage'; e.spotT = Math.max(e.spotT, e.reaction * .6); }
@@ -233,11 +233,13 @@ export class SoldierSystem {
           break;
         }
         case 'investigate': {
+          if (Math.hypot(e.goal.x - pos.x, e.goal.z - pos.z) < 8) wantCrouch = 1; // last metres: crouch-walk in carefully
           if (goTo(e.goal, e.runSpeed * .75)) { e.investT = (e.investT || 0) + dt; faceX = Math.sin(e.t * 1.3); faceZ = Math.cos(e.t * 1.3); if (e.investT > 3.5) e.state = 'patrol'; }
           break;
         }
         case 'flank': { if (goTo(e.goal, e.runSpeed)) e.state = 'engage'; break; }
         case 'cover': {
+          if (Math.hypot(e.goal.x - pos.x, e.goal.z - pos.z) < 4) wantCrouch = 1;
           if (goTo(e.goal, e.runSpeed)) { e.state = 'hide'; e.hideT = Math.max(e.reloadT, 1.6 + Math.random() * 1.6); }
           break;
         }
@@ -272,6 +274,7 @@ export class SoldierSystem {
       if (e.blindT > 0) { canShoot = false; targetSpeed = Math.min(targetSpeed, e.walkSpeed * .5); faceX = Math.sin(e.t * 3); faceZ = Math.cos(e.t * 2.3); }
       e.speed = THREE.MathUtils.damp(e.speed, targetSpeed * (1 - e.crouchW * .5), 6, dt);
       if (e.speed > .05) { const moved = ctx.move(e, dirX * e.speed * dt, dirZ * e.speed * dt); if (!moved) ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1); }
+      if (e.protectT > 0) { e.protectT -= dt; e.model.visible = e.protectT <= 0 || Math.floor(e.t * 12) % 2 === 0; } // spawn protection: flicker
       if (e.dashT > 0) { e.dashT -= dt; ctx.move(e, e.dashDir.x * 13 * dt, e.dashDir.z * 13 * dt); }
       if (e.stagger > 0) { ctx.move(e, e.staggerDir.x * e.stagger * dt * 3, e.staggerDir.z * e.stagger * dt * 3); e.stagger = THREE.MathUtils.damp(e.stagger, 0, 8, dt); }
       _q.setFromAxisAngle(UP, Math.atan2(faceX, faceZ)); e.holder.quaternion.slerp(_q, 1 - Math.exp(-(see ? 9 : 5) * dt));
@@ -284,7 +287,7 @@ export class SoldierSystem {
       e.animAcc = (e.animAcc || 0) + dt; e.lodTick = (e.lodTick || 0) + 1;
       const wantShadow = camD < (ctx.shadowDist || 45); if (e.shadowOn !== wantShadow) { e.shadowOn = wantShadow; for (const m of e.meshes) m.castShadow = wantShadow; }
       const w = e.weights, sp = e.speed;
-      e.crouchW = THREE.MathUtils.damp(e.crouchW, wantCrouch && sp < 1.5 ? 1 : 0, 6, dt);
+      e.crouchW = THREE.MathUtils.damp(e.crouchW, wantCrouch && sp < 2.4 ? 1 : 0, 6, dt);
       const wantAim = see && canShoot && dist < 40 ? 1 : 0;
       e.aim = THREE.MathUtils.damp(e.aim, wantAim, 7, dt);
       e.reloadW = THREE.MathUtils.damp(e.reloadW, e.reloadT > 0 ? 1 : 0, 8, dt);
@@ -297,7 +300,7 @@ export class SoldierSystem {
         for (const k of ['Idle', 'Walk', 'Run']) { w[k] = THREE.MathUtils.damp(w[k], tw[k], 7, adt); e.act[k].setEffectiveWeight(w[k]); }
         e.act.Walk.timeScale = Math.max(.6, sp / 1.45); e.act.Run.timeScale = Math.max(.7, sp / 3.9);
         e.mixer.update(adt);
-        if (e.crouchW > .01) { const c = e.crouchW; for (const sd of ['Left', 'Right']) { e.bones[sd + 'UpLeg'].rotateX(-.85 * c); e.bones[sd + 'Leg'].rotateX(1.35 * c); } e.bones.spine.rotateX(.22 * c); }
+        if (e.crouchW > .01) { const c = e.crouchW * (sp > .3 ? .8 : 1); /* crouch-walk: walk cycle with bent knees */ for (const sd of ['Left', 'Right']) { e.bones[sd + 'UpLeg'].rotateX(-.85 * c); e.bones[sd + 'Leg'].rotateX(1.35 * c); } e.bones.spine.rotateX(.22 * c); }
         if (e.aim > .02) this.applyAim(e, player);
         if (e.reloadW > .02) { const r = e.reloadW, wob = Math.sin(e.t * 9) * .25; e.bones.arm.rotateX(.5 * r); e.bones.fore.rotateX(1.0 * r); e.bones.LeftArm.rotateX(-.5 * r); e.bones.LeftForeArm.rotateX((-1 + wob) * r); e.bones.head.rotateX(.25 * r); }
         e.bones.neck.rotateY(e.lookYaw * .4); e.bones.head.rotateY(e.lookYaw * .6); e.bones.head.rotateX(Math.sin(e.t * 1.7 + e.phase) * .025);

@@ -17,6 +17,7 @@ import { freshLoadout, PATTERNS, WEAPONS, SHOP, ARMOR } from './v5/weapondefs.js
 import { loadSettings, saveSettings, buildSettingsPanel, drawCrosshair } from './v5/settings.js';
 import * as SFX from './v5/audio.js';
 import { AbilitySystem, ABILITY_SVG, AGENTS, ABILITIES } from './v5/abilities.js';
+import { IS_TOUCH, setupTouch } from './v5/touch.js';
 
 const app = document.getElementById('app');
 app.innerHTML = `<div id="hud"><div id="cross" class="xhair"></div><div id="scope"><div class="dot"></div></div><div id="fps"></div><div id="hitmark"></div><div id="damage"></div></div>`;
@@ -46,7 +47,7 @@ const svgIcon = svg => 'data:image/svg+xml;utf8,' + encodeURIComponent(svg.repla
 ICONS.fire = svgIcon(ABILITY_SVG.fire);
 const ui = new UI(app, { icons: ICONS, settings, sfx: SFX,
   onPlay: (mode, lo) => startGame(mode, lo), onOpenSettings: () => openSettings(), onLoadout: () => saveSettings(settings),
-  onBuy: id => buy(id) });
+  onBuy: id => buy(id), onCloseBuy: () => closeBuy() });
 
 // ---------- map (built after the menu paints: textures are generated in code) ----------
 let colliders = [], bounds = null, spawns = null, nav = null, minimap = null;
@@ -80,7 +81,7 @@ const slots = { primary: 'talon', secondary: 'viper', melee: 'tanto' }; let cur 
 const W = () => inv[slots[cur]];
 let score = 0, wave = 1, hp = 100, armor = 0, heals = 3, credits = 0, lastShot = 0, reloading = false, started = false, locked = false, yaw = 0, pitch = 0;
 let mode = 'waves', phase = 'buy', phaseT = 0, ended = false, streak = 0, lastKillT = 0, squad = [];
-let playerTeam = 'atk', playerAlive = true, respawnT = 0, roster = [], me = null, teamScore = { blue: 0, red: 0 }, round = 1, roundWins = { blue: 0, red: 0 }, sideOf = { blue: 'atk', red: 'def' }, lossStreak = { blue: 0, red: 0 }, site = 'A', device = null, matchT = 0, deathPos = new THREE.Vector3(), killerRef = null, dashT = 0, flashK = 0, plantT = 0, roundElapsed = 0, abilities = null;
+let touchMove = { x: 0, y: 0 }, touchCrouch = false, protectT = 0, playerTeam = 'atk', playerAlive = true, respawnT = 0, roster = [], me = null, teamScore = { blue: 0, red: 0 }, round = 1, roundWins = { blue: 0, red: 0 }, sideOf = { blue: 'atk', red: 'def' }, lossStreak = { blue: 0, red: 0 }, site = 'A', device = null, matchT = 0, deathPos = new THREE.Vector3(), killerRef = null, dashT = 0, flashK = 0, plantT = 0, roundElapsed = 0, abilities = null;
 const FREE_BUY = () => mode === 'practice' || mode === 'dm' || mode === 'tdm';
 const MAX_WAVES = 8, stats = { shots: 0, hits: 0, kills: 0, hs: 0, deaths: 0, t0: 0 };
 const keys = {}, rockets = [];
@@ -226,9 +227,10 @@ function updateMovement(dt) {
   const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
   const wish = new THREE.Vector3();
   if (keys.KeyW) wish.add(forward); if (keys.KeyS) wish.sub(forward); if (keys.KeyD) wish.add(right); if (keys.KeyA) wish.sub(right);
+  const stickMag = Math.min(1, Math.hypot(touchMove.x, touchMove.y)); if (stickMag > .08) { wish.addScaledVector(forward, -touchMove.y / stickMag).addScaledVector(right, touchMove.x / stickMag); }
   if (wish.lengthSq() > 0) wish.normalize();
-  const walk = keys.ShiftLeft || keys.ShiftRight, sprint = false;
-  const wantCrouch = keys.ControlLeft || keys.ControlRight || keys.KeyC;
+  const walk = keys.ShiftLeft || keys.ShiftRight || (stickMag > .08 && stickMag < .55), sprint = false;
+  const wantCrouch = keys.ControlLeft || keys.ControlRight || keys.KeyC || touchCrouch;
   crouching = wantCrouch || (crouching && ceilingAt(P.x, P.z, feet) < feet + 1.82);
   eyeH = THREE.MathUtils.damp(eyeH, crouching ? 1.12 : 1.7, 12, dt);
   const targetSpeed = 5.6 * W().speed * (crouching ? .45 : walk ? .48 : 1);
@@ -326,6 +328,7 @@ const _mz = new THREE.Vector3();
 function fire() {
   if (!started || paused || !playerAlive || vm.equipT < .85) return;
   const w = W(), now = performance.now(); if (w.device || now - lastShot < w.rate) return;
+  if (protectT > 0) { protectT = 0; ui.objective(null); } // shooting ends your spawn protection
   if (vm.reload) { if (w.perShell && w.ammo > 0) vm.cancelReload(); else return; }
   if (!w.melee && w.ammo <= 0) { lastShot = now; SFX.playClick(2400); reload(); return; }
   lastShot = now;
@@ -351,7 +354,7 @@ function reload() {
 }
 function heal() { if (heals <= 0 || hp >= 100) return; heals--; hp = Math.min(100, hp + 45); say('HEALING +45'); hud(); }
 function hurt(v, by) {
-  if (!started || ended || !playerAlive) return;
+  if (!started || ended || !playerAlive || protectT > 0) return;
   const absorbed = Math.min(armor, v * .66); armor -= absorbed; hp = Math.max(0, hp - (v - absorbed));
   $('damage').style.background = 'radial-gradient(circle, rgba(255,0,0,0) 40%, rgba(170,0,0,.45))'; setTimeout(() => $('damage').style.background = 'rgba(255,0,0,0)', 120);
   if (by) { const dx = by.holder.position.x - P.x, dz = by.holder.position.z - P.z, f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, r = { x: Math.cos(yaw), z: -Math.sin(yaw) }; ui.damageDir(Math.atan2(dx * r.x + dz * r.z, dx * f.x + dz * f.z)); }
@@ -408,6 +411,7 @@ const enemyCtx = {
   },
   passive: false,
   onShoot: (e, hit, dist, T) => {
+    if (e.protectT > 0) { e.protectT = 0; e.model.visible = true; }
     const dP = e.eye.distanceTo(P), tier = e.tier || 0;
     SFX.playShotAt(e.eye, dP, ['gun', 'smg', 'rifle'][tier]); if (e.team !== playerTeam) pings.push({ x: e.holder.position.x, z: e.holder.position.z, a: 1 });
     const from = new THREE.Vector3(); e.gun.userData.muzzle.getWorldPosition(from);
@@ -570,7 +574,7 @@ function respawnPlayer() {
   if (mode === 'tdm') { const b = BASE_PTS[playerTeam === 'blue' ? 'atk' : 'def']; const q = b[Math.floor(Math.random() * b.length)]; p = { x: q[0], z: q[1] }; }
   else p = randomFreePoint(16, hostilesOf(playerTeam));
   playerAlive = true; hp = 100; armor = 0; for (const w of WEAPONS) Object.assign(inv[w.id], { ammo: w.mag, res: w.reserve });
-  resetPlayerAt(p.x, p.z, mode === 'tdm' ? 0 : Math.random() * 6.28); ui.spectate(null); rebuildWeapon(); hud();
+  resetPlayerAt(p.x, p.z, mode === 'tdm' ? 0 : Math.random() * 6.28); protectT = 2.5; ui.spectate(null); rebuildWeapon(); hud();
 }
 function respawnBots(dt) {
   for (const en of roster) {
@@ -578,7 +582,7 @@ function respawnBots(dt) {
     en.respawnT -= dt; if (en.respawnT > 0) continue; en.respawnT = 0;
     let p; if (mode === 'tdm') { const b = BASE_PTS[en.team === 'blue' ? 'atk' : 'def']; const q = b[Math.floor(Math.random() * b.length)]; p = { x: q[0], z: q[1] }; }
     else p = randomFreePoint(16, hostilesOf(en.team));
-    en.tier = 1 + Math.floor(Math.random() * 2); spawnEntry(en, p.x, p.z);
+    en.tier = 1 + Math.floor(Math.random() * 2); spawnEntry(en, p.x, p.z).protectT = 2.5;
   }
 }
 function spectate(dt) {
@@ -597,7 +601,7 @@ function spectate(dt) {
 // ---------- input ----------
 function lockPointer() { try { renderer.domElement.requestPointerLock?.(); } catch (_) { } }
 function startGame(m, lo) {
-  mode = m; ended = false; paused = false; started = true; playerAlive = true; respawnT = 0;
+  protectT = 0; mode = m; ended = false; paused = false; started = true; playerAlive = true; respawnT = 0;
   for (const w of WEAPONS) Object.assign(inv[w.id], { ammo: w.mag, res: w.reserve });
   slots.primary = lo.primary; slots.secondary = lo.secondary; slots.device = null; cur = 'primary'; clearPickups(); clearDevice();
   hp = 100; armor = 0; heals = 3; score = 0; wave = 1; credits = FREE_BUY() ? 0 : 800; streak = 0; teamScore = { blue: 0, red: 0 }; roundWins = { blue: 0, red: 0 };
@@ -613,22 +617,22 @@ function startGame(m, lo) {
   else if (mode === 'waves') { resetPlayer(); beginBuyPhase(); }
   else if (mode === 'dm') {
     for (let i = 0; i < 7; i++) { const en = entry(names[i], 'ffa' + i, 'def'); en.tier = 1 + (i % 2); roster.push(en); const p = randomFreePoint(10, hostilesOf(en.team)); spawnEntry(en, p.x, p.z); }
-    const p = randomFreePoint(16, hostilesOf('you')); resetPlayerAt(p.x, p.z, Math.random() * 6.28); phase = 'live'; matchT = 360; say('DEATHMATCH · FIRST TO 25'); SFX.announce('Deathmatch', 'info');
+    const p = randomFreePoint(16, hostilesOf('you')); resetPlayerAt(p.x, p.z, Math.random() * 6.28); protectT = 2.5; phase = 'live'; matchT = 360; say('DEATHMATCH · FIRST TO 25'); SFX.announce('Deathmatch', 'info');
   } else if (mode === 'tdm') {
     for (let i = 0; i < 9; i++) { const team = i < 4 ? 'blue' : 'red', en = entry(names[i], team, team === 'blue' ? 'atk' : 'def'); en.tier = 1 + (i % 2); roster.push(en); const b = BASE_PTS[team === 'blue' ? 'atk' : 'def'][i % 5]; spawnEntry(en, b[0], b[1], team === 'blue' ? Math.PI : 0); }
-    resetPlayerAt(BASE.atk.x, BASE.atk.z, 0); phase = 'live'; matchT = 480; say('TEAM DEATHMATCH · FIRST TO 40'); SFX.announce('Team deathmatch', 'info');
+    resetPlayerAt(BASE.atk.x, BASE.atk.z, 0); protectT = 2.5; phase = 'live'; matchT = 480; say('TEAM DEATHMATCH · FIRST TO 40'); SFX.announce('Team deathmatch', 'info');
   } else { // tactical 5v5
     for (let i = 0; i < 9; i++) { const team = i < 4 ? 'blue' : 'red'; roster.push(entry(names[i], team, team === 'blue' ? 'atk' : 'def')); }
     sideOf = { blue: 'atk', red: 'def' }; lossStreak = { blue: 0, red: 0 }; round = 1; me.survived = false; startRound(); // pistol round
   }
-  rebuildWeapon(); hud(); lockPointer();
+  rebuildWeapon(); hud(); lockPointer(); touch?.reset(); touch?.show(true);
 }
 function resetPlayerAt(x, z, faceYaw) { resetPlayer(); P.set(x, eyeHeight, z); yaw = faceYaw; }
 function beginBuyPhase() { phase = 'buy'; phaseT = wave === 1 ? 15 : 12; soldiers?.clear(); roster = [me]; resetPlayer(); hud(); say(wave === 1 ? 'BUY PHASE · PRESS B' : 'WAVE ' + wave + ' INCOMING · BUY NOW', 2200); }
 function startLive() { phase = 'live'; phaseT = 150; if (ui.buyOpen) closeBuy(); spawnWave(); say('WAVE ' + wave, 1400); SFX.announce('Wave ' + wave, 'alert'); hud(); }
 function endGame(win) {
   if (ended) return;
-  ended = true; paused = true; mouseDown = false; adsHeld = false; if (ui.buyOpen) ui.closeBuy(); ui.spectate(null); ui.objective(null);
+  ended = true; paused = true; mouseDown = false; adsHeld = false; touch?.reset(); touch?.show(false); if (ui.buyOpen) ui.closeBuy(); ui.spectate(null); ui.objective(null);
   try { document.exitPointerLock?.(); } catch (_) { }
   SFX.announce(win ? 'Victory' : 'Defeat', win ? 'win' : 'lose');
   const secs = Math.round((performance.now() - stats.t0) / 1000), acc = stats.shots ? Math.round(stats.hits / stats.shots * 100) : 0;
@@ -640,9 +644,9 @@ function endGame(win) {
   ui.end(win, { sub, stats: [['Kills', stats.kills], ['Headshots', stats.hs], ['Accuracy', acc + '%'], third, ['Time', Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')], ['Score', score]] },
     { onAgain: () => startGame(mode, { primary: settings.primary || 'talon', secondary: settings.secondary || 'viper', agent: settings.agent }), onMenu: toMenu });
 }
-function toMenu() { started = false; ended = false; paused = false; playerAlive = true; ui.closeAll(); ui.showMenu(); ui.spectate(null); ui.objective(null); clearPickups(); clearDevice(); abilities?.reset(); ui.flash(0); spawnBackdrop(); try { document.exitPointerLock?.(); } catch (_) { } }
+function toMenu() { touch?.reset(); touch?.show(false); started = false; ended = false; paused = false; playerAlive = true; ui.closeAll(); ui.showMenu(); ui.spectate(null); ui.objective(null); clearPickups(); clearDevice(); abilities?.reset(); ui.flash(0); spawnBackdrop(); try { document.exitPointerLock?.(); } catch (_) { } }
 function openSettings() { ui.pause(false, {}); panel.show(); }
-function showPause() { paused = true; mouseDown = false; adsHeld = false; ui.pause(true, { onResume: resume, onSettings: openSettings, onQuit: toMenu }); }
+function showPause() { paused = true; mouseDown = false; adsHeld = false; touch?.reset(); ui.pause(true, { onResume: resume, onSettings: openSettings, onQuit: toMenu }); }
 function resume() { ui.pause(false, {}); panel.hide(); paused = false; lockPointer(); }
 
 // ---------- buying, dropping and picking up ----------
@@ -705,21 +709,35 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Tab') { e.preventDefault(); if (started && !ended && !sbOpen) { sbOpen = true; ui.scoreboard(true, scoreboardData()); } return; }
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'Space') e.preventDefault();
+  action(e.code);
+});
+function action(code) {
   if (!started || ended) return;
-  if (e.code === 'Escape') { if (buying) closeBuy(); else if (panel.open) { panel.hide(); showPause(); } else if (paused) resume(); return; }
-  if (e.code === 'KeyB') { if (buying) closeBuy(); else openBuy(); return; }
+  if (code === 'Escape') { if (buying) closeBuy(); else if (panel.open) { panel.hide(); showPause(); } else if (paused) resume(); return; }
+  if (code === 'KeyB') { if (buying) closeBuy(); else openBuy(); return; }
   if (paused || buying || !playerAlive) return;
-  if (e.code === 'ControlLeft' || e.code === 'ControlRight') e.preventDefault();
-  if (e.code === 'Space' && started && grounded) { verticalVelocity = 7.2; grounded = false; e.preventDefault(); }
+  const e = { code };
+  if (e.code === 'Space' && started && grounded) { verticalVelocity = 7.2; grounded = false; }
   if (e.code === 'KeyR') reload(); if (e.code === 'KeyH') heal();
   if (e.code === 'KeyG') dropWeapon();
   if (e.code === 'KeyF') pickUp();
   if (e.code === 'Digit1') selectSlot('primary'); if (e.code === 'Digit2') selectSlot('secondary'); if (e.code === 'Digit3') selectSlot('melee'); if (e.code === 'Digit4') selectSlot('device');
   if ((e.code === 'KeyQ' || e.code === 'KeyE') && playerAlive && abilities && !(mode === 'tactical' && phase === 'buy')) { if (!abilities.use(e.code === 'KeyQ' ? 'q' : 'e')) SFX.playClick(700); hud(); }
   if (e.code === 'KeyV') vm.inspect();
-});
+}
 document.addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') { sbOpen = false; ui.scoreboard(false); } });
-document.addEventListener('wheel', e => { if (!started || paused || buying || ended) return; const order = SLOT_KEYS.map(s => s[0]).filter(k => slots[k]); const i = order.indexOf(cur); selectSlot(order[(i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length]); }, { passive: true });
+function cycleWeapon(dir) { const order = SLOT_KEYS.map(s => s[0]).filter(k => slots[k]); const i = order.indexOf(cur); selectSlot(order[(i + dir + order.length) % order.length]); }
+document.addEventListener('wheel', e => { if (!started || paused || buying || ended) return; cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+// ---------- touch controls ----------
+const touch = IS_TOUCH ? setupTouch(app, {
+  move: (x, y) => { touchMove.x = x; touchMove.y = y; },
+  look: (dx, dy) => { if (!started || paused || buying || ended || !playerAlive) return; const k = .0052 * settings.sens * (ads > .5 ? (W().scope ? .35 : .75) : 1); yaw -= dx * k; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * k)); swayX += dx * .0001; swayY += dy * .0001; },
+  fire: down => { mouseDown = down && started && !paused && !buying; if (mouseDown) fire(); },
+  ads: v => { adsHeld = v; }, crouch: v => { touchCrouch = v; },
+  use: v => { keys.KeyF = v; if (v) action('KeyF'); },
+  tap: id => { const map = { jump: 'Space', reload: 'KeyR', heal: 'KeyH', q: 'KeyQ', e: 'KeyE', buy: 'KeyB' }; if (map[id]) action(map[id]); else if (id === 'switch') { if (started && !paused && !buying && playerAlive) cycleWeapon(1); } else if (id === 'pause') { if (started && !ended && !paused) showPause(); } else if (id === 'board') { sbOpen = !sbOpen; ui.scoreboard(sbOpen, sbOpen ? scoreboardData() : null); } },
+}) : null;
 
 // QA hooks for automated screenshots (?cam=x,y,z,yawDeg,pitchDeg)
 window.__ahmadx = { rayCheck(n = 400) { let bad = 0; for (let i = 0; i < n; i++) { const o = new THREE.Vector3(BOUNDS.minX + Math.random() * 80, .2 + Math.random() * 6, BOUNDS.minZ + Math.random() * 75), d = new THREE.Vector3(Math.random() - .5, (Math.random() - .5) * .4, Math.random() - .5).normalize(); const a = rayWorld(o, d, 90); rayWorld.brute = true; const b = rayWorld(o, d, 90); rayWorld.brute = false; if (!!a !== !!b || (a && Math.abs(a.t - b.t) > 1e-6)) bad++; } return bad; }, get info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, colliders: colliders.length }; }, keys, ui, get abilities() { return abilities; }, get roster() { return roster; }, get phase() { return phase; }, get device() { return device; }, plant() { if (device && device.state === 'carried') plantAt(new THREE.Vector3(SITES[site].x, 0, SITES[site].z), me); }, skipPhase() { phaseT = .01; }, showSettings() { panel.show(); }, openBuy, skipBuy() { if (phase === 'buy') startLive(); }, scoreboard() { ui.scoreboard(true, scoreboardData()); }, end(w) { endGame(w); }, kill(i = 0) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e && soldiers.damage(e, 999, new THREE.Vector3(0, 0, -1))) registerKill(me, e.entry, W().id, true); }, hurt(v) { hurt(v, soldiers.list[0]); }, drop: () => dropWeapon(), useAbility: k => { abilities.use(k); hud(); }, botCast(i, id) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e) abilities.botCast(e, id, P.clone()); }, get state() { return { feet, eyeH, crouching, ads, shotIndex }; }, get pos() { return [P.x, P.y, P.z]; }, setView(x, y, z, yd, pd) { P.set(x, y, z); feet = y - eyeHeight; yaw = THREE.MathUtils.degToRad(yd); pitch = THREE.MathUtils.degToRad(pd); }, get soldiers() { return soldiers; } };
@@ -849,6 +867,7 @@ function updateMatch(dt) {
   } else if (mode === 'practice') { if (lastSec !== -2) { lastSec = -2; ui.timer(null, 'PRACTICE'); } }
   else if (mode === 'dm' || mode === 'tdm') {
     matchT -= dt; respawnBots(dt);
+    if (protectT > 0) { protectT -= dt; ui.objective(protectT > 0 ? 'SPAWN PROTECTION' : null, Math.max(0, protectT / 2.5)); }
     if (!playerAlive) { respawnT -= dt; if (respawnT <= 0) respawnPlayer(); }
     timerUI(matchT, mode === 'dm' ? 'FREE FOR ALL' : 'TEAM DEATHMATCH', matchT < 30);
     if (matchT <= 0 && !ended) { if (mode === 'dm') { const top = Math.max(...roster.map(r => r.kills)); endGame(me.kills >= top); } else endGame(teamScore.blue > teamScore.red); }

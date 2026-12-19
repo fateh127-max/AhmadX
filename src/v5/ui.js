@@ -22,8 +22,8 @@ export const MODES = [
 const fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 export class UI {
-  constructor(root, { icons, settings, sfx, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout }) {
-    this.icons = icons; this.settings = settings; this.cb = { onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout };
+  constructor(root, { icons, settings, sfx, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout, onCloseBuy }) {
+    this.icons = icons; this.settings = settings; this.cb = { onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout, onCloseBuy };
     this.mode = 'waves'; this.loadout = { primary: settings.primary || 'talon', secondary: settings.secondary || 'viper', agent: settings.agent || 'vesper' };
     const div = document.createElement('div'); div.id = 'ui'; root.appendChild(div); this.root = div;
     div.innerHTML = this.menuHTML() + this.hudHTML() + this.overlayHTML();
@@ -165,7 +165,7 @@ export class UI {
   // ---------------- overlays: scoreboard, buy menu, pause, end ----------------
   overlayHTML() {
     return `<div id="sb" class="ov sb hidden"><div class="sb-card"><div class="sb-head"><b id="sbTitle">SCOREBOARD</b><span id="sbSub"></span></div><table id="sbTable"></table></div></div>
-    <div id="buy" class="ov buy hidden"><div class="buy-card"><div class="buy-head"><b>ARMOURY</b><span class="buy-cred"><i>${SVG.coin}</i><em id="buyCred">0</em></span><span class="buy-close">B / Esc to close</span></div>
+    <div id="buy" class="ov buy hidden"><div class="buy-card"><div class="buy-head"><b>ARMOURY</b><span class="buy-cred"><i>${SVG.coin}</i><em id="buyCred">0</em></span><span class="buy-close">B / Esc to close</span><button class="buy-x" id="buyClose">CLOSE</button></div>
       <div class="buy-body"><div class="buy-cols" id="buyCols"></div><div class="buy-prev" id="buyPrev"></div></div></div></div>
     <div id="pause" class="ov pause hidden"><div class="pz-card"><div class="mm-logo sm">AHMAD<span>X</span></div><div class="pz-sub">PAUSED</div><button class="cta" id="pzResume">RESUME</button><button class="ghost" id="pzSettings">SETTINGS</button><button class="ghost" id="pzQuit">QUIT TO MAIN MENU</button></div></div>
     <div id="end" class="ov end hidden"><div class="end-card"><div class="end-title" id="endTitle">VICTORY</div><div class="end-sub" id="endSub"></div><div class="end-stats" id="endStats"></div><div class="end-btns"><button class="cta" id="endAgain">PLAY AGAIN</button><button class="ghost" id="endMenu">MAIN MENU</button></div></div></div>`;
@@ -184,6 +184,7 @@ export class UI {
   openBuy(getState) {
     const cats = ['Sidearms', 'SMG & Shotgun', 'Rifles', 'Heavy'];
     const $ = this.$; $('buy').classList.remove('hidden');
+    this.$('buyClose').onclick = () => this.cb.onCloseBuy?.();
     let state; const render = () => {
       state = getState();
       $('buyCred').textContent = state.free ? 'FREE' : state.credits;

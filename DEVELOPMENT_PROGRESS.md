@@ -78,8 +78,13 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Bot projectiles are lobbed to land on target and bounce off walls like yours. Enemy flashes blind you, allied flashes don't; enemy fire burns you, allied fire doesn't; fire kills are credited to the bot that threw it.
 - Verified in sped-up matches: all seven abilities used by both teams in 5v5 and Team Deathmatch.
 
+## Update — phone controls, spawn protection, crouch-walk (Dec 19 2026, preview)
+- Touch controls (`src/v5/touch.js`, shown only on touch screens): move stick that appears under the left thumb (light push = silent walk), drag anywhere on the right to aim (also while holding FIRE), buttons for FIRE (hold), AIM and CROUCH (toggle), JUMP, RELOAD, SWITCH, USE (hold: pick up / plant / defuse), and the HUD's Q/E ability tiles, healing drink and BUY hint are tappable; top buttons for pause, scoreboard and buy. Buy menu gets a CLOSE button. HUD scales down on phones; a "turn your phone sideways" screen in portrait; menus compact on short landscape screens. Tested with simulated touches on an 844×390 iPhone-size screen.
+- Spawn protection in Deathmatch and Team Deathmatch: 2.5 s for you and bots after spawning (bots flicker, you see a bar); ends early when the protected player shoots.
+- Bots crouch-walk (keep the walk cycle with bent knees) for the last metres to cover or a noise they're investigating.
+
 ## Ideas for later
-- Spawn-protection timer in Deathmatch, a second map, crouch-walk animation clip, real recorded sounds if licensed packs are added.
+- A second map, crouch-walk animation clip, real recorded sounds if licensed packs are added.
 
 ## QA notes
 - Screenshots are taken with headless Chromium + SwiftShader (`?autostart&freeze&gfx=Low` QA flags; `window.__ahmadx.setView(x,y,z,yawDeg,pitchDeg)`).
