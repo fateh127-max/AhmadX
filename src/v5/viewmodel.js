@@ -270,7 +270,20 @@ function buildTanto(M) {
   return { group: g, muzzle, eject: null, mag: null, parts, rightHand, leftHand: null, hip: new THREE.Vector3(0.178, -0.183, -0.563), aim: null };
 }
 
-const BUILDERS = { talon: M => buildTalon(M, false), whisper: M => buildTalon(M, true), longshot: buildLongshot, viper: buildViper, brute: buildBrute, hornet: buildHornet, breaker: buildBreaker, bastion: buildBastion, tanto: buildTanto };
+function buildCharge(M) {
+  const g = new THREE.Group(), parts = {};
+  g.add(rbox(.16, .07, .2, M.poly, 0, 0, -.08, .012));
+  g.add(rbox(.1, .012, .08, M.dark, 0, .04, -.11, .004));
+  const screen = box(.07, .002, .05, new THREE.MeshBasicMaterial({ color: 0xff5a3a }), 0, .047, -.12); g.add(screen); parts.screen = screen;
+  for (let i = 0; i < 6; i++) g.add(rbox(.018, .008, .016, M.polyGrey, -.03 + (i % 3) * .03, .042, -.06 + Math.floor(i / 3) * .022, .003));
+  g.add(cyl(.006, .1, M.steel, -.14, .03, .06)); g.add(box(.17, .02, .02, M.polyTan, 0, -.03, -.08));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, .05, -.2); g.add(muzzle);
+  const rightHand = makeHand(M, { side: 1, r: .03, sleeveDir: [.35, -.55, .75] }); rightHand.position.set(.075, -.01, -.06); rightHand.rotation.set(-Math.PI / 2, 0, Math.PI / 2); g.add(rightHand);
+  const leftHand = makeHand(M, { side: -1, r: .03, sleeveDir: [-.45, -.55, .7] }); leftHand.position.set(-.075, -.01, -.1); leftHand.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); g.add(leftHand);
+  return { group: g, muzzle, eject: null, mag: null, parts, rightHand, leftHand, hip: new THREE.Vector3(0.05, -0.2, -0.5), aim: null };
+}
+
+const BUILDERS = { charge: buildCharge, talon: M => buildTalon(M, false), whisper: M => buildTalon(M, true), longshot: buildLongshot, viper: buildViper, brute: buildBrute, hornet: buildHornet, breaker: buildBreaker, bastion: buildBastion, tanto: buildTanto };
 
 // ---------- animator ----------
 export class ViewModel {

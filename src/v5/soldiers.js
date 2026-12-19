@@ -4,7 +4,7 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _far = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 export const DIFF = { Easy: { reaction: 1.6, acc: .55, gap: 1300, hp: .8 }, Normal: { reaction: 1, acc: 1, gap: 950, hp: 1 }, Hard: { reaction: .65, acc: 1.3, gap: 780, hp: 1.15 }, Elite: { reaction: .4, acc: 1.6, gap: 640, hp: 1.3 } };
 
@@ -31,7 +31,7 @@ export class SoldierSystem {
     this.flashTex = makeFlashTexture();
   }
 
-  spawn(x, z) {
+  spawn(x, z, opts = {}) {
     const holder = new THREE.Group();
     const model = skeletonClone(this.src); model.rotation.y = Math.PI; // model faces -Z; holder +Z = forward
     holder.add(model); holder.position.set(x, 0, z);
@@ -78,13 +78,14 @@ export class SoldierSystem {
     };
     headHit.userData.enemy = bodyHit.userData.enemy = legHit.userData.enemy = e; e.legHit = legHit;
     holder.traverse(o => { if (o.isMesh && o !== headHit && o !== bodyHit && o !== legHit) o.userData.enemy = e; });
-    this.dressUp(holder, model, B, s);
+    e.team = opts.team || 'def'; e.look = opts.look || 'def'; e.tier = opts.tier || 0; e.blindT = 0; e.tgt = null; e.tgtT = 0; e.eye = new THREE.Vector3();
+    this.dressUp(holder, model, B, s, e.look);
     e.mag = 24; e.state = 'patrol'; e.patrol = null; e.patrolI = 0; e.role = Math.random() < .3 ? 'flanker' : Math.random() < .5 ? 'anchor' : 'rusher';
     e.crouchW = 0; e.reloadW = 0; e.reloadT = 0; e.lastSeen = null; e.lastSeenT = -1e9; e.alertT = 0; e.peekT = 0; e.hideCount = 0;
     this.scene.add(holder); this.list.push(e); return e;
   }
 
-  hitMeshes() { const out = []; for (const e of this.list) out.push(e.headHit, e.bodyHit, e.legHit); return out; }
+  hitMeshes(exceptTeam) { const out = []; for (const e of this.list) if (e.team !== exceptTeam) out.push(e.headHit, e.bodyHit, e.legHit); return out; }
 
   clear() { for (const e of [...this.list, ...this.corpses]) this.scene.remove(e.holder); this.list.length = 0; this.corpses.length = 0; }
 
@@ -109,13 +110,15 @@ export class SoldierSystem {
   }
 
   // Tactical gear (original design): plate carrier with pouches, helmet with team light, knee pads, radio.
-  dressUp(holder, model, B, s) {
-    if (!this.gear) {
+  dressUp(holder, model, B, s, look = 'def') {
+    if (!this.gearSets) this.gearSets = {};
+    if (!this.gearSets[look]) {
       const std = o => new THREE.MeshStandardMaterial(o);
-      this.gear = { plate: std({ color: 0x2f3a46, roughness: .75 }), pouch: std({ color: 0x3e4a38, roughness: .85 }), helmet: std({ color: 0x343b42, roughness: .45, metalness: .25 }),
-        strap: std({ color: 0x1c1f22, roughness: .8 }), light: new THREE.MeshStandardMaterial({ color: 0x330a0a, emissive: 0xff3b2f, emissiveIntensity: 2.2 }), visor: std({ color: 0x0d1418, roughness: .05, metalness: .8 }) };
+      const atk = look === 'atk'; // attackers: slate-blue kit with cyan light; defenders: sand-olive kit with red light
+      this.gearSets[look] = { plate: std({ color: atk ? 0x2b3d55 : 0x4b4434, roughness: .75 }), pouch: std({ color: atk ? 0x33404f : 0x3e4a38, roughness: .85 }), helmet: std({ color: atk ? 0x2a3646 : 0x46423a, roughness: .45, metalness: .25 }),
+        strap: std({ color: 0x1c1f22, roughness: .8 }), light: new THREE.MeshStandardMaterial({ color: atk ? 0x06242c : 0x330a0a, emissive: atk ? 0x35d6ff : 0xff3b2f, emissiveIntensity: 2.4 }), visor: std({ color: 0x0d1418, roughness: .05, metalness: .8 }) };
     }
-    const G = this.gear; holder.updateMatrixWorld(true);
+    const G = this.gearSets[look]; holder.updateMatrixWorld(true);
     const attach = (bone, mesh, off) => {
       const bw = new THREE.Vector3(); bone.getWorldPosition(bw); holder.worldToLocal(bw); bw.add(off);
       const target = new THREE.Matrix4().makeTranslation(bw.x, bw.y, bw.z);
@@ -143,15 +146,16 @@ export class SoldierSystem {
   }
 
   // A sound reached the bots (gunshot or footsteps): those in range go and check it out
-  hear(pos, radius) {
+  hear(pos, radius, team) {
     for (const e of this.list) {
+      if (team && e.team === team) continue;
       const d = e.holder.position.distanceTo(pos); if (d > radius) continue;
       if (e.state === 'patrol' || e.state === 'investigate') { e.state = 'investigate'; e.goal = new THREE.Vector3(pos.x + (Math.random() - .5) * 3, 0, pos.z + (Math.random() - .5) * 3); e.investT = 0; }
     }
   }
   alertAll(from, pos) { // spotter calls out the player's position to nearby teammates
     for (const e of this.list) {
-      if (e === from || e.holder.position.distanceTo(from.holder.position) > 40) continue;
+      if (e === from || e.team !== from.team || e.holder.position.distanceTo(from.holder.position) > 40) continue;
       e.lastSeen = pos.clone(); e.lastSeenT = performance.now();
       if (e.state === 'patrol' || e.state === 'investigate') {
         if (e.role === 'flanker') { const dx = pos.x - e.holder.position.x, dz = pos.z - e.holder.position.z, side = Math.random() < .5 ? 1 : -1, d = Math.hypot(dx, dz) || 1; e.state = 'flank'; e.goal = new THREE.Vector3(pos.x - dz / d * 9 * side, 0, pos.z + dx / d * 9 * side); }
@@ -161,17 +165,37 @@ export class SoldierSystem {
   }
 
   // ctx: { player, playerSpeed, playerCrouch, dt, now, difficulty, losClear(from,to), move(e,dx,dz), steer(e,target), findCover(e), patrolPoints(e), onShoot(e, hit, dist) }
+  // Pick who this bot fights: the nearest hostile it can see, else keep chasing the last one, else the nearest hostile.
+  pickTarget(e, ctx) {
+    e.tgtT -= ctx.dt; if (e.tgtT > 0 && e.tgt && e.tgt.alive) return e.tgt;
+    e.tgtT = .25 + Math.random() * .1;
+    const pos = e.holder.position; let best = null, bd = 1e9, vis = null, vd = 1e9;
+    _v2.set(pos.x, 1.55 - e.crouchW * .45, pos.z);
+    for (const t of ctx.targets) {
+      if (!t.alive || t.team === e.team || t.ref === e) continue;
+      const d = Math.hypot(t.pos.x - pos.x, t.pos.z - pos.z);
+      if (d < bd) { bd = d; best = t; }
+      if (d < 48 && d < vd && ctx.losClear(_v2, t.pos)) { vd = d; vis = t; }
+    }
+    e.tgt = vis || (e.tgt && e.tgt.alive && e.state !== 'patrol' ? e.tgt : best);
+    return e.tgt;
+  }
+
   update(ctx) {
-    const { dt, now, player } = ctx, D = DIFF[ctx.difficulty] || DIFF.Normal;
+    const { dt, now } = ctx, D = DIFF[ctx.difficulty] || DIFF.Normal;
     for (const e of this.list) {
       const pos = e.holder.position; e.t += dt;
+      e.eye.set(pos.x, 1.5 - e.crouchW * .4, pos.z);
+      if (ctx.frozen) { e.mixer.update(dt); for (const k of ['Idle', 'Walk', 'Run']) e.act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); continue; }
+      const T = this.pickTarget(e, ctx), player = T ? T.pos : _far.set(pos.x + 999, 1.5, pos.z);
+      if (e.blindT > 0) e.blindT -= dt;
       _v.set(player.x - pos.x, 0, player.z - pos.z); const dist = _v.length(); _v.normalize();
       const toPX = _v.x, toPZ = _v.z;
       // vision: cone in front (wider when alert), line of sight, range
       const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(e.holder.quaternion);
       const cone = e.state === 'patrol' ? .2 : -.4, facing = fwd.x * toPX + fwd.z * toPZ;
       _v2.set(pos.x, 1.55 - e.crouchW * .45, pos.z);
-      const see = dist < 48 && (facing > cone || dist < 5) && ctx.losClear(_v2, player);
+      const see = !!T && e.blindT <= 0 && dist < 48 && (facing > cone || dist < 5) && ctx.losClear(_v2, player);
       if (see) {
         if (!e.lastSeen || now - e.lastSeenT > 2500) this.alertAll(e, player);
         e.lastSeen = player.clone(); e.lastSeenT = now;
@@ -189,6 +213,8 @@ export class SoldierSystem {
       const goTo = (goal, speed) => { const gd = Math.hypot(goal.x - pos.x, goal.z - pos.z); if (gd < .6) return true; const st = ctx.steer(e, goal); dirX = st.x; dirZ = st.z; faceX = dirX; faceZ = dirZ; targetSpeed = speed; return false; };
       switch (e.state) {
         case 'patrol': {
+          const og = ctx.patrolGoal && ctx.patrolGoal(e);
+          if (og) { if (goTo(og, og.run ? e.runSpeed * .8 : e.walkSpeed * 1.2)) { faceX = og.faceX ?? Math.sin(e.t * .4 + e.phase); faceZ = og.faceZ ?? Math.cos(e.t * .4 + e.phase); wantCrouch = og.crouch ? 1 : 0; } break; }
           if (!e.patrol) e.patrol = ctx.patrolPoints(e);
           const wp = e.patrol[e.patrolI % e.patrol.length];
           if (goTo(wp, e.walkSpeed * .8)) { e.waitT = (e.waitT || 0) + dt; if (e.waitT > 2 + Math.random() * 2) { e.waitT = 0; e.patrolI++; } faceX = Math.sin(e.t * .4 + e.phase); faceZ = Math.cos(e.t * .4 + e.phase); }
@@ -230,6 +256,8 @@ export class SoldierSystem {
         }
       }
       if (e.reloadT > 0) canShoot = false;
+      if (ctx.botAction && ctx.botAction(e, dt, see)) { targetSpeed = 0; wantCrouch = 1; canShoot = false; }
+      if (e.blindT > 0) { canShoot = false; targetSpeed = Math.min(targetSpeed, e.walkSpeed * .5); faceX = Math.sin(e.t * 3); faceZ = Math.cos(e.t * 2.3); }
       e.speed = THREE.MathUtils.damp(e.speed, targetSpeed * (1 - e.crouchW * .5), 6, dt);
       if (e.speed > .05) { const moved = ctx.move(e, dirX * e.speed * dt, dirZ * e.speed * dt); if (!moved) ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1); }
       if (e.stagger > 0) { ctx.move(e, e.staggerDir.x * e.stagger * dt * 3, e.staggerDir.z * e.stagger * dt * 3); e.stagger = THREE.MathUtils.damp(e.stagger, 0, 8, dt); }
@@ -263,8 +291,8 @@ export class SoldierSystem {
         if (now - e.lastAttack > gap) {
           if (e.burstLeft <= 0) e.burstLeft = 1 + Math.floor(Math.random() * 3);
           e.burstLeft--; e.mag--; e.lastAttack = now; e.flashT = .05; e.flinch += .08; e.flinchSide = 0;
-          let chance = THREE.MathUtils.clamp(.62 - dist * .018, .08, .6) * D.acc * (ctx.playerSpeed > 3 ? .7 : 1) * (ctx.playerCrouch ? .85 : 1) * (e.crouchW > .5 ? 1.1 : 1) * (e.spotT < e.reaction * D.reaction + .5 ? .5 : 1);
-          ctx.onShoot(e, Math.random() < Math.min(.85, chance), dist);
+          let chance = THREE.MathUtils.clamp(.62 - dist * .018, .08, .6) * D.acc * (T.speed > 3 ? .7 : 1) * (T.crouch ? .85 : 1) * (e.crouchW > .5 ? 1.1 : 1) * (e.spotT < e.reaction * D.reaction + .5 ? .5 : 1);
+          ctx.onShoot(e, Math.random() < Math.min(.85, chance), dist, T);
         }
       }
       if (e.flashT > 0) { e.flashT -= dt; e.flash.material.opacity = 1; e.flash.material.rotation = Math.random() * 6; } else e.flash.material.opacity = 0;

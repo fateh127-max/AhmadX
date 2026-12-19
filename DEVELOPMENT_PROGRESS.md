@@ -52,8 +52,16 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Buy menu (B, during buy phase): sidearms, SMG and shotgun, rifles, heavy, armour (light 25 / heavy 50), prices, owned state, preview with stats. Economy: start ¤800, ¤200 per kill (+¤100 headshot), ¤1000 + ¤150 × wave for clearing a wave.
 - Armour absorbs two thirds of damage until used up. Scoreboard (hold Tab), pause menu (resume, settings, quit) and victory/defeat screen with kills, headshots, accuracy, waves, time and score.
 
+## Phase 6 — Modes, economy, operators, sound ✅ (Dec 19 2026)
+- Bots are now team-aware (`soldiers.js`): each bot picks the nearest hostile it can see (you or another bot), hears only enemies, calls targets to its own team, and wears team kit (attackers slate-blue with cyan light, defenders sand-olive with red light). Bot-vs-bot fights, kill credit and kill feed for everyone.
+- Modes: Tactical 5v5 (you + 4 bots, plant/defuse, 15 s buy phase locked to spawn, 1:40 rounds, 40 s charge, 7 s defuse, 4 s plant, one life per round, spectate a teammate when down, half-time side swap after round 4, first to 5), Team Deathmatch (first to 40 or 8:00, respawn at base), Deathmatch (7 bots, first to 25 or 6:00, safe random respawns), plus Wave Assault and Practice Range.
+- Economy (tactical): start ¤800, kill ¤200, plant ¤300, win ¤3000, loss ¤1900 rising by ¤500 per loss in a row (max ¤2900), cap ¤9000. You keep your guns only if you survive; bots buy SMG/rifle/armour from their own credits. Pistol first round.
+- Breach Charge: key 4, hold LMB inside site A or B to plant; F (hold) to defuse; dropped when the carrier dies, picked up by walking over it; beeps faster as it runs out; detonation radius 14 m.
+- Four original operators with two abilities each (`abilities.js`): Vesper (Veil smoke, Slipstream dash), Halcyon (Mend heal incl. teammates, Bulwark bullet-proof wall), Ridge (Seeker dart reveal, Glare flash), Cinder (Kindle incendiary, Glare flash). Smoke blocks bot vision; flash blinds bots and you; reveal marks enemies through walls and on the minimap. Q/E with cooldowns shown on the HUD.
+- Sound (`audio.js`): HRTF 3D positioning for gunshots and enemy footsteps, footsteps by surface (stone, metal, wood, sand), street echo, harbour ambience (sea swell, wind, gulls), announcer stings plus spoken lines where the browser has a voice, menu hover/click sounds, separate Master / Effects / Ambience / Announcer / Interface volumes.
+- QA flags (testing only): `?mode=tactical|dm|tdm|waves|practice`, `?sim=4` faster simulation, `?norender` logic-only runs.
+
 ## Next
-- Phase 6: practice range, deathmatch, team deathmatch, 5v5 plant/defuse with economy, abilities, spatial audio.
 - Phase 7: adaptive resolution, LOD, FPS counter, performance and bug pass.
 
 ## QA notes

@@ -1,6 +1,6 @@
 // Player settings (saved in this browser) and the in-game settings panel (Esc).
 const KEY = 'ahmadx.settings.v1';
-export const DEFAULTS = { sens: 1.0, fov: 103, gfx: null, volume: .8, cross: { color: '#ffffff', size: 8, gap: 4, thick: 2, dot: false, dynamic: true }, fps: false, difficulty: 'Normal' };
+export const DEFAULTS = { sens: 1.0, fov: 103, gfx: null, volume: .8, cross: { color: '#ffffff', size: 8, gap: 4, thick: 2, dot: false, dynamic: true }, fps: false, difficulty: 'Normal', volSfx: 1, volAmb: .6, volVoice: .9, volUi: .7 };
 export function loadSettings() { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...DEFAULTS, ...s, cross: { ...DEFAULTS.cross, ...(s.cross || {}) } }; } catch { return structuredClone(DEFAULTS); } }
 export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } }
 
@@ -14,6 +14,10 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
     <label>Graphics <select id="s-gfx">${presets.map(p => `<option>${p}</option>`).join('')}</select></label>
     <label>Bot difficulty <select id="s-diff">${['Easy', 'Normal', 'Hard', 'Elite'].map(p => `<option>${p}</option>`).join('')}</select></label>
     <label>Master volume <b id="sv-vol"></b><input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
+    <label>Effects <b id="sv-volSfx"></b><input id="s-volSfx" type="range" min="0" max="1" step="0.05"></label>
+    <label>Ambience <b id="sv-volAmb"></b><input id="s-volAmb" type="range" min="0" max="1" step="0.05"></label>
+    <label>Announcer <b id="sv-volVoice"></b><input id="s-volVoice" type="range" min="0" max="1" step="0.05"></label>
+    <label>Interface <b id="sv-volUi"></b><input id="s-volUi" type="range" min="0" max="1" step="0.05"></label>
     <div class="sub2">Crosshair</div>
     <label>Colour <span class="swatches">${colors.map(c => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</span></label>
     <label>Length <b id="sv-size"></b><input id="s-size" type="range" min="2" max="16" step="1"></label>
@@ -32,6 +36,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
     $('s-diff').value = s.difficulty || 'Normal';
     $('s-fov').value = s.fov; $('sv-fov').textContent = s.fov + '°';
     $('s-gfx').value = s.gfx; $('s-vol').value = s.volume; $('sv-vol').textContent = Math.round(s.volume * 100) + '%';
+    for (const k of ['volSfx', 'volAmb', 'volVoice', 'volUi']) { $('s-' + k).value = s[k] ?? 1; $('sv-' + k).textContent = Math.round((s[k] ?? 1) * 100) + '%'; }
     $('s-size').value = s.cross.size; $('sv-size').textContent = s.cross.size; $('s-gap').value = s.cross.gap; $('sv-gap').textContent = s.cross.gap;
     $('s-thick').value = s.cross.thick; $('sv-thick').textContent = s.cross.thick; $('s-dot').checked = s.cross.dot; $('s-dyn').checked = s.cross.dynamic; $('s-fps').checked = s.fps;
     el.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === s.cross.color));
@@ -43,6 +48,7 @@ export function buildSettingsPanel(root, s, { presets, onChange, onResume }) {
   $('s-fov').oninput = e => { s.fov = +e.target.value; change(); };
   $('s-gfx').onchange = e => { s.gfx = e.target.value; change(); };
   $('s-vol').oninput = e => { s.volume = +e.target.value; change(); };
+  for (const k of ['volSfx', 'volAmb', 'volVoice', 'volUi']) $('s-' + k).oninput = e => { s[k] = +e.target.value; change(); };
   $('s-size').oninput = e => { s.cross.size = +e.target.value; change(); };
   $('s-gap').oninput = e => { s.cross.gap = +e.target.value; change(); };
   $('s-thick').oninput = e => { s.cross.thick = +e.target.value; change(); };

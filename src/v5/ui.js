@@ -1,6 +1,7 @@
 // AhmadX interface: main menu, HUD, minimap, kill feed, scoreboard, buy menu, pause and end screens.
 // Pure DOM/canvas; the game calls these methods and passes callbacks for actions.
 import { WEAPONS, SHOP, ARMOR } from './weapondefs.js';
+import { AGENTS, ABILITIES, ABILITY_SVG } from './abilities.js';
 
 const BYID = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
 const SVG = {
@@ -13,18 +14,24 @@ const SVG = {
 };
 export const MODES = [
   { id: 'waves', name: 'Wave Assault', tag: 'SOLO • 8 WAVES', text: 'Hold Solenne Bay against eight squads that grow bigger and smarter. Earn credits for every kill and buy between waves.' },
+  { id: 'tactical', name: 'Tactical 5v5', tag: 'PLANT / DEFUSE · FIRST TO 5', text: 'You and four bots attack, then defend after half-time. Plant the charge at A or B, or stop it. One life per round, buy with your round economy.' },
+  { id: 'tdm', name: 'Team Deathmatch', tag: '5v5 · FIRST TO 40', text: 'Two squads, instant respawns at your team base. First team to 40 eliminations wins.' },
+  { id: 'dm', name: 'Deathmatch', tag: 'FREE FOR ALL · FIRST TO 25', text: 'Everyone against everyone across the whole bay. First to 25 eliminations or the top score after 6 minutes wins.' },
   { id: 'practice', name: 'Practice Range', tag: 'TRAINING', text: 'Bots patrol and react but never fire back. Unlimited ammo and a free buy menu to try every weapon.' },
 ];
 const fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 export class UI {
-  constructor(root, { icons, settings, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout }) {
+  constructor(root, { icons, settings, sfx, onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout }) {
     this.icons = icons; this.settings = settings; this.cb = { onPlay, onOpenSettings, onResume, onQuit, onBuy, onLoadout };
-    this.mode = 'waves'; this.loadout = { primary: settings.primary || 'talon', secondary: settings.secondary || 'viper' };
+    this.mode = 'waves'; this.loadout = { primary: settings.primary || 'talon', secondary: settings.secondary || 'viper', agent: settings.agent || 'vesper' };
     const div = document.createElement('div'); div.id = 'ui'; root.appendChild(div); this.root = div;
     div.innerHTML = this.menuHTML() + this.hudHTML() + this.overlayHTML();
     this.$ = id => div.querySelector('#' + id);
     this.bindMenu(); this.feed = []; this.lastStreakT = 0;
+    const SEL = '.mode,.chips b,.wcard,.agent,.cta,.ghost,#mmNav a,.bi,.end-btns button';
+    div.addEventListener('mouseover', e => { const t = e.target.closest(SEL); if (t && t !== this._hov) { this._hov = t; sfx?.uiHover(); } });
+    div.addEventListener('click', e => { if (e.target.closest(SEL)) sfx?.uiClick(); });
   }
 
   // ---------------- main menu ----------------
@@ -43,14 +50,14 @@ export class UI {
         <div class="mm-sel" id="mmSel"></div>
         <button class="cta" id="startBtn" disabled>LOADING…</button>
       </section>
-      <section data-p="loadout"><h2>Starting loadout</h2><p class="hint">Your weapons at the start of a match. You can buy others with credits during the buy phase (B).</p>
+      <section data-p="loadout"><h2>Operator</h2><div class="agents" id="agents"></div><h2 style="margin-top:22px">Starting loadout</h2><p class="hint">Your weapons at the start of a match. You can buy others with credits during the buy phase (B).</p>
         <div class="lo-row"><div class="lo-lab">Primary</div><div class="lo-grid" id="loPrim"></div></div>
         <div class="lo-row"><div class="lo-lab">Secondary</div><div class="lo-grid" id="loSec"></div></div>
         <div class="lo-stats" id="loStats"></div>
       </section>
       <section data-p="controls"><h2>Controls</h2><div class="keys">${[
         ['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim / scope'], ['Space', 'Jump'], ['Shift', 'Walk silently'], ['Ctrl / C', 'Crouch'], ['R', 'Reload'],
-        ['1 / 2 / 3', 'Primary / secondary / knife'], ['Mouse wheel', 'Switch weapon'], ['G', 'Drop weapon'], ['F', 'Pick up weapon'], ['B', 'Buy menu'], ['H', 'Healing drink'], ['V', 'Inspect weapon'], ['Tab', 'Scoreboard'], ['Esc', 'Pause and settings']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div></section>
+        ['1 / 2 / 3', 'Primary / secondary / knife'], ['4', 'Charge (attackers, Tactical)'], ['Q / E', 'Operator abilities'], ['F (hold)', 'Defuse the charge'], ['Mouse wheel', 'Switch weapon'], ['G', 'Drop weapon'], ['F', 'Pick up weapon'], ['B', 'Buy menu'], ['H', 'Healing drink'], ['V', 'Inspect weapon'], ['Tab', 'Scoreboard'], ['Esc', 'Pause and settings']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div></section>
     </div></div>`;
   }
   bindMenu() {
@@ -72,12 +79,15 @@ export class UI {
         c.onmouseenter = () => { $('loStats').innerHTML = this.statsHTML(BYID[c.dataset.id]); };
       });
       $('loStats').innerHTML = this.statsHTML(BYID[this.loadout.primary]);
+      $('agents').innerHTML = AGENTS.map(a => `<div class="agent${this.loadout.agent === a.id ? ' on' : ''}" data-a="${a.id}" style="--ag:${a.color}"><div class="ag-role">${a.role}</div><b>${a.name}</b><p>${a.bio}</p><div class="ag-ab">${['q', 'e'].map(k => `<span title="${ABILITIES[a[k]].desc}"><i>${ABILITY_SVG[a[k]]}</i><kbd>${k.toUpperCase()}</kbd>${ABILITIES[a[k]].name}</span>`).join('')}</div></div>`).join('');
+      root.querySelectorAll('.agent').forEach(c => c.onclick = () => { this.loadout.agent = c.dataset.a; this.settings.agent = c.dataset.a; this.cb.onLoadout(); render(); this.renderSel(); });
     };
     render(); this.renderSel();
   }
   renderSel() {
     const m = MODES.find(m => m.id === this.mode);
-    this.$('mmSel').innerHTML = `<span>${m.name}</span><span>${this.settings.difficulty || 'Normal'} bots</span><span><img src="${this.icons[this.loadout.primary]}">${BYID[this.loadout.primary].name}</span><span><img src="${this.icons[this.loadout.secondary]}">${BYID[this.loadout.secondary].name}</span>`;
+    const ag = AGENTS.find(a => a.id === this.loadout.agent) || AGENTS[0];
+    this.$('mmSel').innerHTML = `<span>${m.name}</span><span style="color:${ag.color}">${ag.name}</span><span>${this.settings.difficulty || 'Normal'} bots</span><span><img src="${this.icons[this.loadout.primary]}">${BYID[this.loadout.primary].name}</span><span><img src="${this.icons[this.loadout.secondary]}">${BYID[this.loadout.secondary].name}</span>`;
   }
   statsHTML(w) {
     const bar = (lab, v) => `<div class="st"><span>${lab}</span><div><i style="width:${Math.round(Math.max(.04, Math.min(1, v)) * 100)}%"></i></div></div>`;
@@ -95,17 +105,20 @@ export class UI {
   hudHTML() {
     return `<div id="hudv" class="hudv hidden">
       <div class="mini"><canvas id="mini" width="220" height="220"></canvas><div class="mini-n">N</div></div>
-      <div class="topbar"><div class="tb-side tb-l"><small id="tbLLab">WAVE</small><b id="tbL">1</b></div><div class="tb-mid"><b id="tbTime">2:30</b><small id="tbPhase">LIVE</small></div><div class="tb-side tb-r"><small>HOSTILES</small><b id="tbR">0</b><div class="pips" id="tbPips"></div></div></div>
+      <div class="topbar"><div class="tb-side tb-l"><small id="tbLLab">WAVE</small><b id="tbL">1</b></div><div class="tb-mid"><b id="tbTime">2:30</b><small id="tbPhase">LIVE</small></div><div class="tb-side tb-r"><small id="tbRLab">HOSTILES</small><b id="tbR">0</b><div class="pips" id="tbPips"></div></div></div>
       <div class="feed" id="feed"></div>
       <div class="vitals"><div class="vrow hp"><i>${SVG.heart}</i><b id="vHp">100</b><div class="vbar"><div id="vHpBar"></div><div id="vHpLag" class="lag"></div></div></div>
         <div class="vrow ar"><i>${SVG.shield}</i><b id="vAr">0</b><div class="vbar"><div id="vArBar"></div></div></div></div>
-      <div class="abil"><div class="ab" id="abHeal"><i>${SVG.drink}</i><kbd>H</kbd><em id="abHealN">3</em></div><div class="credits"><i>${SVG.coin}</i><b id="cred">0</b></div><div class="buyhint" id="buyHint"><kbd>B</kbd> BUY</div></div>
+      <div class="abil"><div id="abQE" class="abqe"></div><div class="ab" id="abHeal"><i>${SVG.drink}</i><kbd>H</kbd><em id="abHealN">3</em></div><div class="credits"><i>${SVG.coin}</i><b id="cred">0</b></div><div class="buyhint" id="buyHint"><kbd>B</kbd> BUY</div></div>
       <div class="wpanel"><div class="wp-top"><img id="wpIcon" alt=""><div class="wp-ammo"><b id="wpAmmo">30</b><small id="wpRes">/ 90</small></div></div><div class="wp-name" id="wpName">KR-7 Talon</div>
         <div class="wslots" id="wslots"></div></div>
       <div class="notif" id="notif"></div><div class="streak" id="streak"></div>
       <div class="dmgdir" id="dmgdir"></div>
       <div class="pickup" id="pickup"></div>
       <div class="sayline" id="say"></div>
+      <div class="objbar hidden" id="objbar"><span id="objLab">PLANTING</span><div><i id="objFill"></i></div></div>
+      <div class="spect hidden" id="spect"></div>
+      <div class="flashov" id="flashov"></div>
     </div>`;
   }
   hud(s) {
@@ -120,11 +133,15 @@ export class UI {
     $('wpAmmo').textContent = w.melee ? '—' : w.ammo; $('wpRes').textContent = w.melee ? '' : '/ ' + (s.infinite ? '∞' : w.res);
     $('wpAmmo').classList.toggle('low', !w.melee && w.ammo <= Math.ceil(w.mag * .25));
     $('wslots').innerHTML = s.slots.map(sl => `<div class="ws${sl.active ? ' on' : ''}${sl.id ? '' : ' empty'}"><kbd>${sl.key}</kbd>${sl.id ? `<img src="${this.icons[sl.id]}">` : '<span>EMPTY</span>'}</div>`).join('');
-    $('tbLLab').textContent = s.leftLabel; $('tbL').textContent = s.left;
-    $('tbR').textContent = s.alive; $('tbPips').innerHTML = Array.from({ length: s.total }, (_, i) => `<i class="${i < s.alive ? 'on' : ''}"></i>`).join('');
+    $('tbLLab').textContent = s.leftLabel; $('tbL').textContent = s.left; $('tbRLab').textContent = s.rightLabel || 'HOSTILES';
+    $('tbR').textContent = s.right ?? s.alive;
+    if (s.abilities) $('abQE').innerHTML = s.abilities.map(a => `<div class="ab2${a.cd > 0 ? ' cd' : ''}" style="--p:${a.cd > 0 ? Math.round((1 - a.cd / a.max) * 100) : 100}%"><i>${ABILITY_SVG[a.id]}</i><kbd>${a.key}</kbd>${a.cd > 0 ? `<em>${Math.ceil(a.cd)}</em>` : ''}</div>`).join(''); $('tbPips').innerHTML = Array.from({ length: s.total }, (_, i) => `<i class="${i < s.alive ? 'on' : ''}"></i>`).join('');
   }
   timer(sec, phase, urgent) { this.$('tbTime').textContent = sec == null ? '∞' : fmt(sec); this.$('tbPhase').textContent = phase; this.$('tbTime').classList.toggle('urgent', !!urgent); this.$('tbPhase').className = phase === 'BUY PHASE' ? 'buy' : urgent ? 'urgent' : ''; }
   say(t, ms = 1400) { const el = this.$('say'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(this.sayT); this.sayT = setTimeout(() => el.classList.remove('show'), ms); }
+  objective(label, k) { const b = this.$('objbar'); if (label == null) { b.classList.add('hidden'); return; } b.classList.remove('hidden'); this.$('objLab').textContent = label; this.$('objFill').style.width = Math.round(k * 100) + '%'; }
+  spectate(text) { const el = this.$('spect'); el.innerHTML = text || ''; el.classList.toggle('hidden', !text); }
+  flash(k) { this.$('flashov').style.opacity = Math.max(0, Math.min(1, k)); }
   pickup(text) { const el = this.$('pickup'); el.innerHTML = text || ''; el.classList.toggle('on', !!text); }
 
   killfeed(killer, weaponId, victim, head, kind) {
@@ -217,7 +234,7 @@ export class Minimap {
     for (const l of labels) { g.fillStyle = l.color || 'rgba(255,214,120,.9)'; g.fillText(l.text, (l.x - bounds.minX) * this.ppm, (l.z - bounds.minZ) * this.ppm); }
     this.bg = bg;
   }
-  draw(px, pz, yaw, enemies, pings) {
+  draw(px, pz, yaw, enemies, pings, allies = [], objs = []) {
     const ctx = this.ctx, S = this.c.width, scale = 2.6; // px per metre on the minimap
     ctx.clearRect(0, 0, S, S); ctx.save();
     ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); ctx.clip();
@@ -228,6 +245,8 @@ export class Minimap {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const toMini = (x, z) => { const dx = (x - px) * scale, dz = (z - pz) * scale, c = Math.cos(yaw), s = Math.sin(yaw); return [S / 2 + dx * c - dz * s, S / 2 + dx * s + dz * c]; };
     for (const p of pings) { const [x, y] = toMini(p.x, p.z); ctx.strokeStyle = `rgba(255,190,80,${p.a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6 + (1 - p.a) * 10, 0, 7); ctx.stroke(); }
+    for (const o of objs) { const [x, y] = toMini(o.x, o.z); ctx.fillStyle = o.color || '#ffc35a'; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-5, -5, 10, 10); ctx.restore(); }
+    for (const a of allies) { const [x, y] = toMini(a.x, a.z); ctx.fillStyle = '#59dcff'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#05202b'; ctx.lineWidth = 1.2; ctx.stroke(); }
     for (const e of enemies) { const [x, y] = toMini(e.x, e.z); ctx.globalAlpha = e.a; ctx.fillStyle = '#ff4747'; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 7); ctx.fill(); ctx.strokeStyle = '#2a0707'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = 1; }
     // view cone + player arrow
     const grd = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, 70); grd.addColorStop(0, 'rgba(120,230,255,.35)'); grd.addColorStop(1, 'rgba(120,230,255,0)');
