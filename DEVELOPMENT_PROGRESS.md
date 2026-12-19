@@ -15,8 +15,16 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Bots path-find with A* over a 1 m navigation grid (`src/v5/nav.js`).
 - Bug fixed: W/A/S/D was mirrored relative to the view in v4.
 
+## Phase 2 — First-person weapons, hands, animation ✅ (Dec 19 2026)
+- Nine original weapons (`src/v5/weapondefs.js`, models in `src/v5/viewmodel.js`): KR-7 Talon assault rifle, SR-4 Whisper silenced rifle, HX-50 Longshot heavy sniper, P9 Viper pistol, Brute .44 revolver, MV-11 Hornet SMG, Breaker 12 pump shotgun, Bastion LMG, Tanto Blade knife. Models are built from extruded bevelled profiles: receivers, handguards, rails with teeth, barrels, muzzle devices, curved magazines, grips, trigger guards, stocks, red-dot / reflex / rifle scopes, bolt, pump, revolver cylinder and hammer.
+- Gloved hands with cuffs and sleeves on every weapon (left hand rides the pump on the shotgun).
+- Animation: idle breathing, mouse sway, walk bob, sprint pose, landing dip, recoil kick, pistol slide, revolver cylinder turn, sniper bolt cycle, shotgun pump cycle, knife slash, inspect (V), switch lower/raise, reloads with magazine drop and new magazine insert, revolver swing-out with ejected casings, shotgun shell-by-shell loading (fire to interrupt).
+- Ejected brass, muzzle flash and light, player tracers, surface-specific bullet holes (masonry, metal, wood, glass), kill and headshot confirmation sounds, per-weapon fire sounds, reload clicks, switch sound.
+- Right-click aim down sights (sight aligned to the crosshair, FOV zoom; stronger for the sniper). Automatic weapons fire while the button is held.
+- Viewmodel drawn with its own fixed-FOV camera on top of the scene.
+- Number keys 1–9 select weapons for now; Phase 3/5 will move to primary / secondary / knife slots with the buy menu.
+
 ## Next
-- Phase 2: detailed first-person weapons (rifle, silenced rifle, sniper, pistol, revolver, SMG, shotgun, LMG, knife), gloved animated hands, sway, walk/run, recoil, reload with magazine, inspect, switch, shell casings, tracers.
 - Phase 3: per-weapon recoil patterns, first-shot accuracy, movement inaccuracy, damage falloff, body/leg damage, wall penetration by material, crouch, silent walk, ADS and sniper scope, sensitivity/FOV settings.
 - Phase 4: enemy shoot/reload/crouch/death animations, patrol, hearing, peeking, flanking, difficulty levels.
 - Phase 5: main menu, settings, HUD (armor, minimap, round timer, kill feed, scoreboard), buy menu.

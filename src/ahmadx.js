@@ -9,11 +9,12 @@ import { setupEnvironment } from './v5/env.js';
 import { Post, ORDER } from './v5/post.js';
 import { NavGrid } from './v5/nav.js';
 import { SoldierSystem } from './v5/soldiers.js';
-import { buildWeapon } from './v5/weapons.js';
+import { ViewModel } from './v5/viewmodel.js';
+import { freshLoadout } from './v5/weapondefs.js';
 import * as SFX from './v5/audio.js';
 
 const app = document.getElementById('app');
-app.innerHTML = `<div id="hud"><div class="panel brand">AHMAD<span>X</span> • SOLENNE BAY</div><div class="panel score">SCORE <b id="score">0</b> • WAVE <b id="wave">1</b></div><div class="panel help">WASD move • Shift sprint • Space jump • Mouse look • Click fire • 1–6 weapons • R reload • H heal • G graphics: <b id="gfx">High</b></div><div id="msg"></div><div class="panel health">HEALTH <b id="hp">100</b><div class="bar"><div id="hpFill"></div></div><div class="heal">Healing drink: <b id="heals">3</b> • H</div></div><div class="panel weapon"><div class="eyebrow">CURRENT WEAPON</div><div id="weaponName">Glock 17</div><div id="ammo">17 <small>/ 85</small></div></div><div id="slots"></div><div id="cross"></div><div id="hitmark"></div><div id="damage"></div></div><div id="menu" class="menu"><div class="card"><div class="logo">AHMAD<span>X</span></div><div class="sub">Solenne Bay — a sunlit harbour city with two sites, A on the docks and B in the tech plaza. Enemy soldiers hunt you through the streets, take cover and shoot back. Climb the containers, the mid balcony and the B balcony for high ground.</div><div class="grid"><div class="key"><b>W A S D</b> — move</div><div class="key"><b>Shift</b> — sprint</div><div class="key"><b>Space</b> — jump</div><div class="key"><b>Mouse</b> — look / aim</div><div class="key"><b>Left click</b> — fire</div><div class="key"><b>1–6</b> — knife to bazooka</div><div class="key"><b>R</b> — reload</div><div class="key"><b>G</b> — graphics quality</div></div><button id="startBtn" disabled>LOADING…</button><div class="loadbar"><div id="loadFill"></div></div></div></div>`;
+app.innerHTML = `<div id="hud"><div class="panel brand">AHMAD<span>X</span> • SOLENNE BAY</div><div class="panel score">SCORE <b id="score">0</b> • WAVE <b id="wave">1</b></div><div class="panel help">WASD move • Shift sprint • Space jump • Mouse look • Click fire • Right-click aim • 1–9 weapons • R reload • V inspect • H heal • G graphics: <b id="gfx">High</b></div><div id="msg"></div><div class="panel health">HEALTH <b id="hp">100</b><div class="bar"><div id="hpFill"></div></div><div class="heal">Healing drink: <b id="heals">3</b> • H</div></div><div class="panel weapon"><div class="eyebrow">CURRENT WEAPON</div><div id="weaponName">KR-7 Talon</div><div id="weaponCls" class="eyebrow"></div><div id="ammo">30 <small>/ 90</small></div></div><div id="slots"></div><div id="cross"></div><div id="hitmark"></div><div id="damage"></div></div><div id="menu" class="menu"><div class="card"><div class="logo">AHMAD<span>X</span></div><div class="sub">Solenne Bay — a sunlit harbour city with two sites, A on the docks and B in the tech plaza. Enemy soldiers hunt you through the streets, take cover and shoot back. Climb the containers, the mid balcony and the B balcony for high ground.</div><div class="grid"><div class="key"><b>W A S D</b> — move</div><div class="key"><b>Shift</b> — sprint</div><div class="key"><b>Space</b> — jump</div><div class="key"><b>Mouse</b> — look / aim</div><div class="key"><b>Left click</b> — fire</div><div class="key"><b>1–9</b> — rifles, sniper, pistols, SMG, shotgun, LMG, knife</div><div class="key"><b>Right click</b> — aim down sights</div><div class="key"><b>V</b> — inspect weapon</div><div class="key"><b>R</b> — reload</div><div class="key"><b>G</b> — graphics quality</div></div><button id="startBtn" disabled>LOADING…</button><div class="loadbar"><div id="loadFill"></div></div></div></div>`;
 const $ = id => document.getElementById(id);
 const QA = new URLSearchParams(location.search);
 
@@ -58,47 +59,50 @@ new GLTFLoader(manager).load('/assets/models/soldier.glb', gltf => { soldiers = 
   undefined, err => { $('startBtn').textContent = 'COULD NOT LOAD'; console.error(err); });
 
 // ---------- game state ----------
-const weapons = [
-  { name: 'Combat Knife', mag: 999, ammo: 999, res: 999, damage: 70, rate: 420, range: 2.2, type: 'melee', sfx: 'melee', recoil: 0 },
-  { name: 'Glock 17', mag: 17, ammo: 17, res: 85, damage: 34, rate: 220, range: 90, type: 'gun', sfx: 'gun', recoil: .018 },
-  { name: 'MX-4 Rifle', mag: 30, ammo: 30, res: 150, damage: 25, rate: 95, range: 120, type: 'gun', sfx: 'rifle', recoil: .011 },
-  { name: 'Pump Shotgun', mag: 8, ammo: 8, res: 40, damage: 17, rate: 650, range: 40, type: 'shotgun', sfx: 'shotgun', recoil: .05 },
-  { name: 'SR-1 Sniper', mag: 5, ammo: 5, res: 25, damage: 125, rate: 1050, range: 160, type: 'gun', sfx: 'sniper', recoil: .07 },
-  { name: 'BX-9 Bazooka', mag: 1, ammo: 1, res: 6, damage: 175, rate: 1600, range: 130, type: 'rocket', sfx: 'rocket', recoil: .06 },
-];
-let wi = 1, score = 0, wave = 1, hp = 100, heals = 3, lastShot = 0, reloading = false, started = false, locked = false, yaw = Math.PI * 0, pitch = 0;
+const weapons = freshLoadout();
+let wi = 0, score = 0, wave = 1, hp = 100, heals = 3, lastShot = 0, reloading = false, started = false, locked = false, yaw = Math.PI * 0, pitch = 0;
 const keys = {}, rockets = [];
 weapons.forEach((w, i) => { const s = document.createElement('div'); s.id = 'slot' + i; s.className = 'slot'; s.textContent = (i + 1) + ' ' + w.name; $('slots').appendChild(s); });
-function hud() { const w = weapons[wi]; $('weaponName').textContent = w.name; $('ammo').innerHTML = (w.type === 'melee' ? '∞' : w.ammo) + ` <small>/ ${w.type === 'melee' ? '∞' : w.res}</small>`; $('score').textContent = score; $('wave').textContent = wave; $('hp').textContent = Math.ceil(hp); $('hpFill').style.width = Math.max(0, hp) + '%'; $('heals').textContent = heals; weapons.forEach((_, i) => $('slot' + i).className = 'slot' + (i === wi ? ' active' : '')); }
+function hud() { const w = weapons[wi]; $('weaponName').textContent = w.name; $('weaponCls').textContent = w.cls.toUpperCase(); $('ammo').innerHTML = (w.melee ? '∞' : w.ammo) + ` <small>/ ${w.melee ? '∞' : w.res}</small>`; $('score').textContent = score; $('wave').textContent = wave; $('hp').textContent = Math.ceil(hp); $('hpFill').style.width = Math.max(0, hp) + '%'; $('heals').textContent = heals; weapons.forEach((_, i) => $('slot' + i).className = 'slot' + (i === wi ? ' active' : '')); }
 hud();
 function say(t, ms = 850) { $('msg').textContent = t; setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, ms); }
 
 // ---------- first-person weapon ----------
 const fpScene = new THREE.Scene(), fpRig = new THREE.Group(); fpScene.add(fpRig);
+const fpCamera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .01, 20); // fixed viewmodel FOV
 fpScene.environment = scene.environment; fpScene.environmentIntensity = .7;
-{ const l = new THREE.DirectionalLight(0xfff1dd, 3.2); l.position.copy(env.sunDir).multiplyScalar(10); fpScene.add(l, new THREE.HemisphereLight(0xffeedd, 0x8a7058, .8)); }
-const weaponGroup = new THREE.Group(); fpRig.add(weaponGroup); scene.add(camera);
-weaponGroup.scale.setScalar(.72);
-const WEAPON_REST = new THREE.Vector3(-.02, -.02, -.05); weaponGroup.position.copy(WEAPON_REST);
+{ const l = new THREE.DirectionalLight(0xfff1dd, 3.2); l.position.set(-.4, 1, .6); fpScene.add(l, new THREE.HemisphereLight(0xffeedd, 0x8a7058, .8)); }
+scene.add(camera);
+const vm = new ViewModel(fpRig, SFX);
 const flashTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,235,1)'); g.addColorStop(.3, 'rgba(255,200,110,.85)'); g.addColorStop(1, 'rgba(255,110,20,0)'); x.fillStyle = g; x.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = i % 2 ? 11 : 32; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const muzzleFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0 }));
 muzzleFlash.renderOrder = 10;
 const muzzleLight = new THREE.PointLight(0xffb060, 0, 9, 2); scene.add(muzzleLight);
 let flashT = 0;
-function rebuildWeapon() { weaponGroup.clear(); const g = buildWeapon(weapons[wi].name); weaponGroup.add(g); g.userData.muzzle.add(muzzleFlash); muzzleFlash.scale.setScalar(weapons[wi].type === 'shotgun' ? .55 : .4); }
+function rebuildWeapon() { vm.equip(weapons[wi]); vm.cur.muzzle.add(muzzleFlash); muzzleFlash.scale.setScalar(weapons[wi].pellets ? .32 : weapons[wi].sound === 'silenced' ? .1 : .22); reloading = false; }
 rebuildWeapon();
 
 // ---------- effects ----------
 const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-const decalMat = new THREE.MeshBasicMaterial({ color: 0x0d0b09, transparent: true, opacity: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-const decalGeo = new THREE.CircleGeometry(.045, 10);
+const decalGeo = new THREE.PlaneGeometry(.1, .1);
+const HOLE = {};
+function holeMat(mat) {
+  const key = ['metal', 'wood', 'glass', 'ground'].includes(mat) ? mat : 'masonry'; if (HOLE[key]) return HOLE[key];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.translate(32, 32);
+  if (key === 'metal') { x.fillStyle = 'rgba(200,200,205,.9)'; x.beginPath(); x.arc(0, 0, 9, 0, 7); x.fill(); x.fillStyle = 'rgba(20,20,22,1)'; x.beginPath(); x.arc(0, 0, 5, 0, 7); x.fill(); }
+  else if (key === 'wood') { x.strokeStyle = 'rgba(70,45,25,.85)'; x.lineWidth = 2; for (let i = 0; i < 9; i++) { const a = Math.random() * 6.3; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * 16, Math.sin(a) * 6); x.stroke(); } x.fillStyle = 'rgba(25,15,8,1)'; x.beginPath(); x.arc(0, 0, 6, 0, 7); x.fill(); }
+  else if (key === 'glass') { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.3 + Math.random() * .3; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * 30, Math.sin(a) * 30); x.stroke(); } x.beginPath(); x.arc(0, 0, 10, 0, 7); x.stroke(); x.fillStyle = 'rgba(30,40,50,.9)'; x.beginPath(); x.arc(0, 0, 3, 0, 7); x.fill(); }
+  else { const g = x.createRadialGradient(0, 0, 2, 0, 0, 20); g.addColorStop(0, 'rgba(15,12,10,1)'); g.addColorStop(.3, 'rgba(40,34,28,.85)'); g.addColorStop(.55, 'rgba(120,110,95,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 20, 0, 7); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (HOLE[key] = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+}
 const fx = [], decals = [], tracers = [];
 const IMPACT_COL = { concrete: 0xc8c2b6, plaster: 0xe8dcc8, stone: 0xd6c6a6, wood: 0x9a7650, metal: 0xffd27a, glass: 0xcfe8ff, sand: 0xc9b48a, ground: 0xc0b49a };
 function puff(pos, color, size = .35, life = .5, rise = .4) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false, opacity: .8 })); s.position.copy(pos); s.scale.setScalar(size * .4); scene.add(s); fx.push({ s, life, max: life, size, rise }); }
 function impact(point, normal, mat) {
   puff(point.clone().addScaledVector(normal, .05), IMPACT_COL[mat] || 0xc8b8a0, .5, .6);
   if (mat === 'metal') puff(point.clone().addScaledVector(normal, .03), 0xffc860, .15, .12, 0);
-  const d = new THREE.Mesh(decalGeo, decalMat); d.position.copy(point).addScaledVector(normal, .01); d.lookAt(d.position.clone().add(normal)); scene.add(d); decals.push(d);
+  const d = new THREE.Mesh(decalGeo, holeMat(mat)); d.position.copy(point).addScaledVector(normal, .01); d.lookAt(d.position.clone().add(normal)); d.rotateZ(Math.random() * 6.3); d.scale.setScalar(mat === 'glass' ? 1.8 : .8 + Math.random() * .4); scene.add(d); decals.push(d);
   if (decals.length > 80) scene.remove(decals.shift());
 }
 const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe3a0, transparent: true, opacity: .9 });
@@ -186,29 +190,39 @@ function checkWave() { if (soldiers && !soldiers.list.length) { wave++; hud(); s
 let hitT = 0; function showHit(head) { hitT = .12; $('hitmark').className = head ? 'head' : ''; }
 function hitScan(dmg, range, spread) {
   const dir = aimDir(spread); const wh = rayWorld(P, dir, range);
+  if (!weapons[wi].melee && Math.random() < (weapons[wi].pellets ? .3 : .55)) { vm.muzzleWorld(_mz); _mz.applyMatrix4(camera.matrixWorld); tracer(_mz.clone(), P.clone().addScaledVector(dir, wh ? wh.t : Math.min(range, 60))); }
   let eh = null; if (soldiers) { ray.set(P, dir); ray.far = wh ? wh.t : range; eh = ray.intersectObjects(soldiers.hitMeshes(), false)[0]; }
   if (eh && eh.object.userData.enemy && !eh.object.userData.enemy.dead) {
     const e = eh.object.userData.enemy, head = eh.object.userData.part === 'head';
     puff(eh.point, 0x7a1e1a, .35, .35, .1); SFX.playHit(); showHit(head);
-    if (soldiers.damage(e, dmg * (head ? 1.65 : 1), dir)) { addScore(head ? 150 : 100); checkWave(); }
+    if (soldiers.damage(e, dmg * (head ? 1.65 : 1), dir)) { addScore(head ? 150 : 100); SFX.playKill(head); checkWave(); }
   } else if (wh) impact(wh.point, wh.normal, wh.mat);
 }
+let mouseDown = false, ads = 0, adsHeld = false;
+function currentSpread(w) {
+  const speed = Math.hypot(horizontalVelocity.x, horizontalVelocity.z);
+  return (w.spread + w.moveSpread * Math.min(1, speed / 5.4) + (grounded ? 0 : .06)) * (1 - ads * .6);
+}
+const _mz = new THREE.Vector3();
 function fire() {
-  if (!started || reloading) return;
-  const w = weapons[wi], now = performance.now(); if (now - lastShot < w.rate) return; lastShot = now;
-  if (w.type !== 'melee' && w.ammo <= 0) { reload(); return; }
-  if (w.type !== 'melee') { w.ammo--; flashT = .05; recoil += w.recoil; pitch = Math.min(1.2, pitch + w.recoil * .35); }
-  weaponGroup.position.z += w.type === 'melee' ? -.06 : .05; SFX.playShot(w.sfx);
-  if (w.type === 'rocket') {
-    const dir = aimDir(.004);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, .5, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3d4430, roughness: .5, metalness: .4 }));
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(.6); glow.position.z = .3; m.add(glow);
-    m.position.copy(P).add(dir.clone().multiplyScalar(.9)); m.lookAt(m.position.clone().sub(dir)); scene.add(m); rockets.push({ m, v: dir.multiplyScalar(30), life: 4, trailT: 0 });
-  } else if (w.type === 'shotgun') { for (let i = 0; i < 8; i++) hitScan(w.damage, w.range, .10); }
-  else hitScan(w.damage, w.range, w.type === 'melee' ? 0 : .010);
+  if (!started || vm.equipT < .85) return;
+  const w = weapons[wi], now = performance.now(); if (now - lastShot < w.rate) return;
+  if (vm.reload) { if (w.perShell && w.ammo > 0) vm.cancelReload(); else return; }
+  if (!w.melee && w.ammo <= 0) { lastShot = now; SFX.playClick(2400); reload(); return; }
+  lastShot = now;
+  if (!w.melee) { w.ammo--; flashT = .045; recoil += w.kick; pitch = Math.min(1.2, pitch + w.kick * .35); }
+  vm.fire(); SFX.playShot(w.sound);
+  const spread = currentSpread(w);
+  if (w.pellets) { for (let i = 0; i < w.pellets; i++) hitScan(w.damage, w.range, w.spread); }
+  else hitScan(w.damage, w.range, spread);
   hud();
 }
-function reload() { const w = weapons[wi]; if (reloading || w.type === 'melee' || w.ammo === w.mag || w.res <= 0) return; reloading = true; say('RELOADING...'); setTimeout(() => { const n = Math.min(w.mag - w.ammo, w.res); w.ammo += n; w.res -= n; reloading = false; hud(); }, 900); }
+function reload() {
+  const w = weapons[wi]; if (vm.reload || w.melee || w.ammo >= w.mag || w.res <= 0) return;
+  reloading = true;
+  vm.startReload(() => { const n = Math.min(w.mag - w.ammo, w.res); w.ammo += n; w.res -= n; reloading = false; hud(); },
+    () => { if (w.ammo < w.mag && w.res > 0) { w.ammo++; w.res--; hud(); } const more = w.ammo < w.mag && w.res > 0; if (!more) reloading = false; return more; });
+}
 function heal() { if (heals <= 0 || hp >= 100) return; heals--; hp = Math.min(100, hp + 45); say('HEALING +45'); hud(); }
 function hurt(v) { hp = Math.max(0, hp - v); $('damage').style.background = 'radial-gradient(circle, rgba(255,0,0,0) 40%, rgba(170,0,0,.45))'; setTimeout(() => $('damage').style.background = 'rgba(255,0,0,0)', 120); if (hp <= 0) { hp = 100; heals = 3; resetPlayer(); say('RESPAWNED'); } hud(); }
 
@@ -267,13 +281,16 @@ $('startBtn').addEventListener('click', () => { if (!$('startBtn').disabled) sta
 renderer.domElement.addEventListener('click', () => { if (started && !locked) { try { renderer.domElement.requestPointerLock?.(); } catch (_) { } } });
 document.addEventListener('pointerlockchange', () => locked = document.pointerLockElement === renderer.domElement);
 document.addEventListener('mousemove', e => { if (!started || !locked) return; yaw -= e.movementX * .002; pitch -= e.movementY * .002; pitch = Math.max(-1.2, Math.min(1.2, pitch)); swayX += e.movementX * .00012; swayY += e.movementY * .00012; });
-document.addEventListener('mousedown', e => { if (e.button === 0 && started) fire(); });
+document.addEventListener('mousedown', e => { if (!started) return; if (e.button === 0) { mouseDown = true; fire(); } if (e.button === 2) adsHeld = true; });
+document.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; if (e.button === 2) adsHeld = false; });
+document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space' && started && grounded) { verticalVelocity = 7.2; grounded = false; e.preventDefault(); }
   if (e.code === 'KeyR') reload(); if (e.code === 'KeyH') heal();
   if (e.code === 'KeyG') { gfx = ORDER[(ORDER.indexOf(gfx) + 1) % ORDER.length]; post.apply(gfx); $('gfx').textContent = gfx; if (gfx !== 'Low' && !dust && colliders.length) addDust(); if (dust) dust.visible = gfx !== 'Low'; say('GRAPHICS: ' + gfx.toUpperCase()); }
-  if (/^Digit[1-6]$/.test(e.code)) { wi = +e.code.slice(-1) - 1; reloading = false; rebuildWeapon(); hud(); }
+  if (/^Digit[1-9]$/.test(e.code)) { const n = +e.code.slice(-1) - 1; if (n !== wi && n < weapons.length) { wi = n; rebuildWeapon(); hud(); } }
+  if (e.code === 'KeyV') vm.inspect();
 });
 document.addEventListener('keyup', e => keys[e.code] = false);
 
@@ -296,8 +313,12 @@ function loop(t) {
     const sx = bobX + (Math.random() - .5) * sh;
     camera.position.set(P.x + Math.cos(yaw) * sx, P.y + bobY - landDip + stepSmooth, P.z - Math.sin(yaw) * sx);
     swayX = THREE.MathUtils.damp(swayX, 0, 6, dt); swayY = THREE.MathUtils.damp(swayY, 0, 6, dt);
-    tmp.copy(WEAPON_REST).add(new THREE.Vector3(-swayX - bobX * .25, swayY + bobY * .35 - landDip * .3, recoil * .6));
-    weaponGroup.position.lerp(tmp, .25); weaponGroup.rotation.set(recoil * 1.2, -swayX * 2, roll * .5);
+    const wcur = weapons[wi];
+    ads = THREE.MathUtils.damp(ads, adsHeld && !vm.reload && !wcur.melee ? 1 : 0, 12, dt);
+    camera.fov = THREE.MathUtils.lerp(74, wcur.id === 'longshot' ? 30 : 60, ads); camera.updateProjectionMatrix();
+    $('cross').style.opacity = 1 - ads;
+    if (mouseDown && wcur.auto) fire();
+    vm.update({ dt, speed: Math.hypot(horizontalVelocity.x, horizontalVelocity.z), sprint: keys.ShiftLeft || keys.ShiftRight, grounded, swayX, swayY, bob: { x: bobX, y: bobY }, landDip, roll, ads });
     if (soldiers && !QA.has('freeze')) { enemyCtx.dt = dt; enemyCtx.now = t; soldiers.update(enemyCtx); }
     if (playerBody) playerBody.update(P.x, P.z, yaw, Math.hypot(horizontalVelocity.x, horizontalVelocity.z), dt), playerBody.model.position.y = feet;
     for (let i = rockets.length - 1; i >= 0; i--) {
@@ -318,15 +339,15 @@ function loop(t) {
     camera.position.set(Math.sin(a) * 52, 18, Math.cos(a) * 52); camera.lookAt(0, 2, -4);
     if (soldiers) for (const e of soldiers.list) e.mixer.update(dt);
   }
-  if (flashT > 0) { flashT -= dt; muzzleFlash.material.opacity = 1; muzzleFlash.material.rotation = Math.random() * 6; muzzleFlash.getWorldPosition(muzzleLight.position); muzzleLight.intensity = 18; }
+  if (flashT > 0) { flashT -= dt; muzzleFlash.material.opacity = 1; muzzleFlash.material.rotation = Math.random() * 6; muzzleFlash.getWorldPosition(muzzleLight.position); muzzleLight.position.applyMatrix4(camera.matrixWorld); muzzleLight.intensity = 18; }
   else { muzzleFlash.material.opacity = 0; muzzleLight.intensity = 0; }
   boomLight.intensity = THREE.MathUtils.damp(boomLight.intensity, 0, 6, dt);
   if (dust && dust.visible) { const pa = dust.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { pa.setY(i, pa.getY(i) + Math.sin(t * .0004 + i) * dt * .05); pa.setX(i, pa.getX(i) + dt * .08); if (pa.getX(i) > 38) pa.setX(i, -42); } pa.needsUpdate = true; }
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.life -= dt; const k = 1 - f.life / f.max; f.s.scale.setScalar(f.size * (.4 + k * .9)); f.s.position.y += f.rise * dt; f.s.material.opacity = .8 * (1 - k); if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); } }
   for (let i = tracers.length - 1; i >= 0; i--) { const tr = tracers[i]; tr.life -= dt; if (tr.life <= 0) { scene.remove(tr.l); tr.l.geometry.dispose(); tracers.splice(i, 1); } }
   if (hitT > 0) { hitT -= dt; $('hitmark').style.opacity = 1; } else $('hitmark').style.opacity = 0;
-  camera.updateMatrixWorld(); fpRig.position.copy(camera.position); fpRig.quaternion.copy(camera.quaternion); fpRig.visible = started;
-  post.render(dt, fpScene);
+  camera.updateMatrixWorld(); fpRig.visible = started;
+  post.render(dt, fpScene, fpCamera);
 }
 requestAnimationFrame(loop);
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); post.resize(); });
+addEventListener('resize', () => { camera.aspect = fpCamera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fpCamera.updateProjectionMatrix(); post.resize(); });

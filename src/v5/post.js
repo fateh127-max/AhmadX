@@ -50,8 +50,8 @@ export class Post {
   }
   resize() { this.r.setSize(innerWidth, innerHeight); this.composer?.setSize(innerWidth, innerHeight); }
   // overlay: first-person weapon scene drawn on top (no AO halo, never clips into walls)
-  render(dt, overlay) {
+  render(dt, overlay, overlayCam) {
     if (this.composer) this.composer.render(dt); else this.r.render(this.scene, this.camera);
-    if (overlay) { this.r.autoClear = false; this.r.clearDepth(); this.r.render(overlay, this.camera); this.r.autoClear = true; }
+    if (overlay) { this.r.autoClear = false; this.r.clearDepth(); this.r.render(overlay, overlayCam || this.camera); this.r.autoClear = true; }
   }
 }
