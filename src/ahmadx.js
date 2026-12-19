@@ -16,7 +16,7 @@ import { ViewModel, weaponIcons, buildWeaponModel } from './v5/viewmodel.js';
 import { freshLoadout, PATTERNS, WEAPONS, SHOP, ARMOR } from './v5/weapondefs.js';
 import { loadSettings, saveSettings, buildSettingsPanel, drawCrosshair } from './v5/settings.js';
 import * as SFX from './v5/audio.js';
-import { AbilitySystem, ABILITY_SVG } from './v5/abilities.js';
+import { AbilitySystem, ABILITY_SVG, AGENTS, ABILITIES } from './v5/abilities.js';
 
 const app = document.getElementById('app');
 app.innerHTML = `<div id="hud"><div id="cross" class="xhair"></div><div id="scope"><div class="dot"></div></div><div id="fps"></div><div id="hitmark"></div><div id="damage"></div></div>`;
@@ -425,10 +425,10 @@ const BASE_PTS = { atk: [[-3, 34], [0, 32], [3, 34], [-5, 31], [5, 31], [0, 35.5
 const SITES = { A: { x: -31, z: -15, hx: 7, hz: 9 }, B: { x: 32, z: -14, hx: 7.5, hz: 10 } };
 const HOLDS = [{ x: -30, z: -20, site: 'A' }, { x: -35.5, z: -8.5, site: 'A' }, { x: 28, z: -19, site: 'B' }, { x: 34.5, z: -7, site: 'B' }, { x: -4, z: -16, site: 'mid' }];
 const inSite = (p, k) => { const S = SITES[k]; return Math.abs(p.x - S.x) < S.hx && Math.abs(p.z - S.z) < S.hz; };
-function entry(name, team, look) { return { name, team, look, kills: 0, deaths: 0, credits: 800, tier: 0, e: null, isPlayer: false, respawnT: 0, off: { x: (Math.random() - .5) * 6, z: (Math.random() - .5) * 6 }, delay: 0 }; }
+function entry(name, team, look) { return { agent: AGENTS[Math.floor(Math.random() * AGENTS.length)], name, team, look, kills: 0, deaths: 0, credits: 800, tier: 0, e: null, isPlayer: false, respawnT: 0, off: { x: (Math.random() - .5) * 6, z: (Math.random() - .5) * 6 }, delay: 0 }; }
 function spawnEntry(en, x, z, face) {
   const e = soldiers.spawn(x + (Math.random() - .5) * .6, z + (Math.random() - .5) * .6, { team: en.team, look: en.look, tier: en.tier });
-  e.name = en.name; e.entry = en; e.revealT = 0; e.stepAcc = 0; e.path = null; e.holder.rotation.y = face ?? Math.random() * 6.28;
+  e.name = en.name; e.entry = en; e.revealT = 0; e.agent = en.agent; e.abCd = { q: 4 + Math.random() * 10, e: 6 + Math.random() * 12 }; e.stepAcc = 0; e.path = null; e.holder.rotation.y = face ?? Math.random() * 6.28;
   const D = DIFF[settings.difficulty] || DIFF.Normal, scale = en.team === playerTeam ? 1 : D.hp;
   e.hp = e.maxHp = 100 * scale * (en.armorHp ? 1.25 : 1); en.e = e; return e;
 }
@@ -683,7 +683,7 @@ let buying = false, sbOpen = false;
 function scoreboardData() {
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
   const meRow = { name: 'YOU', role: abilities ? abilities.agent.name : 'Operator', k: stats.kills, d: stats.deaths, hs: pct(stats.hs, stats.kills), acc: pct(stats.hits, stats.shots), status: FREE_BUY() ? '' : '¤ ' + credits, cls: 'me' + (playerAlive ? '' : ' dead') };
-  const botRow = (en, cls) => { const dead = !en.e || en.e.dead; return { name: en.name, role: en.e?.role || '', k: en.kills || 0, d: en.deaths || 0, hs: '—', acc: '—', status: mode === 'dm' || mode === 'tdm' ? (dead ? 'RESPAWNING' : '') : dead ? 'DOWN' : mode === 'tactical' ? '¤ ' + en.credits : 'ACTIVE', cls: cls + (dead ? ' dead' : '') }; };
+  const botRow = (en, cls) => { const dead = !en.e || en.e.dead; return { name: en.name, role: en.agent ? en.agent.name : '', k: en.kills || 0, d: en.deaths || 0, hs: '—', acc: '—', status: mode === 'dm' || mode === 'tdm' ? (dead ? 'RESPAWNING' : '') : dead ? 'DOWN' : mode === 'tactical' ? '¤ ' + en.credits : 'ACTIVE', cls: cls + (dead ? ' dead' : '') }; };
   let rows;
   if (mode === 'dm') { rows = roster.slice().sort((a, b) => b.kills - a.kills).map(en => en.isPlayer ? meRow : botRow(en, 'foe')); }
   else { const allies = roster.filter(r => !r.isPlayer && r.team === playerTeam), foes = roster.filter(r => r.team !== playerTeam); rows = [meRow, ...allies.map(en => botRow(en, 'ally')), { cls: 'sep', name: '' }, ...foes.map(en => botRow(en, 'foe'))]; }
@@ -722,13 +722,14 @@ document.addEventListener('keyup', e => { keys[e.code] = false; if (e.code === '
 document.addEventListener('wheel', e => { if (!started || paused || buying || ended) return; const order = SLOT_KEYS.map(s => s[0]).filter(k => slots[k]); const i = order.indexOf(cur); selectSlot(order[(i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length]); }, { passive: true });
 
 // QA hooks for automated screenshots (?cam=x,y,z,yawDeg,pitchDeg)
-window.__ahmadx = { rayCheck(n = 400) { let bad = 0; for (let i = 0; i < n; i++) { const o = new THREE.Vector3(BOUNDS.minX + Math.random() * 80, .2 + Math.random() * 6, BOUNDS.minZ + Math.random() * 75), d = new THREE.Vector3(Math.random() - .5, (Math.random() - .5) * .4, Math.random() - .5).normalize(); const a = rayWorld(o, d, 90); rayWorld.brute = true; const b = rayWorld(o, d, 90); rayWorld.brute = false; if (!!a !== !!b || (a && Math.abs(a.t - b.t) > 1e-6)) bad++; } return bad; }, get info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, colliders: colliders.length }; }, keys, ui, get abilities() { return abilities; }, get roster() { return roster; }, get phase() { return phase; }, get device() { return device; }, plant() { if (device && device.state === 'carried') plantAt(new THREE.Vector3(SITES[site].x, 0, SITES[site].z), me); }, skipPhase() { phaseT = .01; }, showSettings() { panel.show(); }, openBuy, skipBuy() { if (phase === 'buy') startLive(); }, scoreboard() { ui.scoreboard(true, scoreboardData()); }, end(w) { endGame(w); }, kill(i = 0) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e && soldiers.damage(e, 999, new THREE.Vector3(0, 0, -1))) registerKill(me, e.entry, W().id, true); }, hurt(v) { hurt(v, soldiers.list[0]); }, drop: () => dropWeapon(), useAbility: k => { abilities.use(k); hud(); }, get state() { return { feet, eyeH, crouching, ads, shotIndex }; }, get pos() { return [P.x, P.y, P.z]; }, setView(x, y, z, yd, pd) { P.set(x, y, z); feet = y - eyeHeight; yaw = THREE.MathUtils.degToRad(yd); pitch = THREE.MathUtils.degToRad(pd); }, get soldiers() { return soldiers; } };
+window.__ahmadx = { rayCheck(n = 400) { let bad = 0; for (let i = 0; i < n; i++) { const o = new THREE.Vector3(BOUNDS.minX + Math.random() * 80, .2 + Math.random() * 6, BOUNDS.minZ + Math.random() * 75), d = new THREE.Vector3(Math.random() - .5, (Math.random() - .5) * .4, Math.random() - .5).normalize(); const a = rayWorld(o, d, 90); rayWorld.brute = true; const b = rayWorld(o, d, 90); rayWorld.brute = false; if (!!a !== !!b || (a && Math.abs(a.t - b.t) > 1e-6)) bad++; } return bad; }, get info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, colliders: colliders.length }; }, keys, ui, get abilities() { return abilities; }, get roster() { return roster; }, get phase() { return phase; }, get device() { return device; }, plant() { if (device && device.state === 'carried') plantAt(new THREE.Vector3(SITES[site].x, 0, SITES[site].z), me); }, skipPhase() { phaseT = .01; }, showSettings() { panel.show(); }, openBuy, skipBuy() { if (phase === 'buy') startLive(); }, scoreboard() { ui.scoreboard(true, scoreboardData()); }, end(w) { endGame(w); }, kill(i = 0) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e && soldiers.damage(e, 999, new THREE.Vector3(0, 0, -1))) registerKill(me, e.entry, W().id, true); }, hurt(v) { hurt(v, soldiers.list[0]); }, drop: () => dropWeapon(), useAbility: k => { abilities.use(k); hud(); }, botCast(i, id) { const e = soldiers.list.filter(x => x.team !== playerTeam)[i]; if (e) abilities.botCast(e, id, P.clone()); }, get state() { return { feet, eyeH, crouching, ads, shotIndex }; }, get pos() { return [P.x, P.y, P.z]; }, setView(x, y, z, yd, pd) { P.set(x, y, z); feet = y - eyeHeight; yaw = THREE.MathUtils.degToRad(yd); pitch = THREE.MathUtils.degToRad(pd); }, get soldiers() { return soldiers; } };
 
 // ---------- operator abilities ----------
 abilities = new AbilitySystem({ scene, get colliders() { return colliders; }, soldiers: () => soldiers, playerTeam: () => playerTeam, eye: () => P, yaw: () => yaw, pitch: () => pitch, rayWorld, losClear, sfx: SFX,
   heal: n => { hp = Math.min(100, hp + n); hud(); },
   dash: () => { const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), d = new THREE.Vector3(); if (keys.KeyW) d.add(f); if (keys.KeyS) d.sub(f); if (keys.KeyD) d.add(r); if (keys.KeyA) d.sub(r); if (d.lengthSq() < .01) d.copy(f); d.normalize(); horizontalVelocity.set(d.x * 17, 0, d.z * 17); dashT = .2; },
-  hurtPlayer: v => hurt(v, null), damageBot: (e, v) => { if (!e.dead && soldiers.damage(e, v, null)) registerKill(me, e.entry, 'fire', false); },
+  me: () => me, playerAlive: () => playerAlive && started && !ended, spotted: () => say('AN ENEMY DART SPOTTED YOU', 1500),
+  hurtPlayer: (v, byE) => hurt(v, byE || null), damageBot: (e, v, owner) => { if (!e.dead && soldiers.damage(e, v, null)) registerKill(owner || me, e.entry, 'fire', false); },
   reveal: (e, t) => { e.revealT = Math.max(e.revealT || 0, t); }, flashPlayer: k => { flashK = Math.max(flashK, k * 2.2); } });
 
 // ---------- loop ----------
@@ -762,7 +763,7 @@ function loop(t) {
     updateMatch(dt); updateMinimap(dt);
     if (mouseDown && wcur.auto) fire();
     vm.update({ dt, speed: Math.hypot(horizontalVelocity.x, horizontalVelocity.z), sprint: false, grounded, swayX, swayY, bob: { x: bobX, y: bobY }, landDip, roll, ads });
-    if (soldiers && !QA.has('freeze')) { enemyCtx.dt = dt; enemyCtx.now = t; camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_pv); enemyCtx.cam = camera.position; enemyCtx.frustum = frustum; enemyCtx.shadowDist = post.preset.soldierShadowDist; buildTargets(); soldiers.update(enemyCtx); botSounds(dt); }
+    if (soldiers && !QA.has('freeze')) { enemyCtx.dt = dt; enemyCtx.now = t; camera.updateMatrixWorld(); _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_pv); enemyCtx.cam = camera.position; enemyCtx.frustum = frustum; enemyCtx.shadowDist = post.preset.soldierShadowDist; buildTargets(); soldiers.update(enemyCtx); botSounds(dt); botAbilities(dt); }
     abilities?.update(dt); if (abilities && (abilities.cd.q > 0 || abilities.cd.e > 0)) { abTick -= dt; if (abTick <= 0) { abTick = .25; hud(); } }
     if (flashK > 0) { flashK = Math.max(0, flashK - dt * .9); ui.flash(Math.min(1, flashK)); }
     SFX.setListener(camera.position, yaw);
@@ -797,6 +798,41 @@ function adaptResolution(ms) {
 }
 let lastSec = -1, losT = 0;
 let abTick = 0;
+// Bots use their operator's abilities: heal when hurt, smoke or wall off a fight, flash or burn a corner, dart to find enemies, dash on a flank.
+const AB_CD = { Easy: 2, Normal: 1.35, Hard: 1.1, Elite: .9 };
+function botAbilities(dt) {
+  if (mode === 'practice' || enemyCtx.frozen || !abilities || ended) return;
+  const mul = AB_CD[settings.difficulty] || 1.35, now = performance.now();
+  for (const e of soldiers.list) {
+    const ag = e.agent; if (!ag || e.blindT > 0) continue;
+    e.abCd.q -= dt; e.abCd.e -= dt; e.abThink = (e.abThink || 0) - dt; if (e.abThink > 0) continue; e.abThink = .45 + Math.random() * .5;
+    const pos = e.holder.position, T = e.tgt && e.tgt.alive ? e.tgt : null, tp = T ? T.pos : null, see = e.spotT > .25;
+    const dist = tp ? Math.hypot(tp.x - pos.x, tp.z - pos.z) : 99, recent = e.lastSeen && now - e.lastSeenT < 5000;
+    const planted = mode === 'tactical' && phase === 'planted' && device, atkSide = mode === 'tactical' && e.team === teamOn('atk');
+    for (const slot of ['q', 'e']) {
+      if (e.abCd[slot] > 0) continue;
+      const id = ag[slot]; let target = null;
+      if (id === 'heal') { if (e.hp < (e.maxHp || 100) * .55) target = e.eye; }
+      else if (id === 'smoke') {
+        if (planted && !atkSide) { const d = pos.distanceTo(device.pos); if (d > 10 && d < 32) target = device.pos.clone().setY(1.5); }
+        else if (tp && see && dist > 10 && dist < 38 && (e.hp < 75 || e.state === 'cover' || e.state === 'flank')) target = tp;
+      } else if (id === 'flash') {
+        if (tp && !see && recent && dist > 5 && dist < 24) target = e.lastSeen;
+        else if (tp && see && dist > 8 && dist < 20 && Math.random() < .25) target = tp;
+      } else if (id === 'fire') {
+        if (planted && atkSide) { const d = pos.distanceTo(device.pos), threat = soldiers.list.some(o => o.team !== e.team && o.holder.position.distanceTo(device.pos) < 3) || (playerAlive && playerTeam !== e.team && Math.hypot(P.x - device.pos.x, P.z - device.pos.z) < 3); if (threat && d < 24) target = device.pos; }
+        else if (tp && dist > 6 && dist < 22 && (see || recent) && Math.random() < .5) target = see ? tp : e.lastSeen;
+      } else if (id === 'recon') {
+        if (!see && !recent && Math.random() < .35) { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(e.holder.quaternion); target = tp && dist < 40 ? tp : pos.clone().addScaledVector(f, 16).setY(1.5); }
+      } else if (id === 'barrier') { if (tp && see && dist > 7 && dist < 35 && e.hp < 80) target = tp; }
+      else if (id === 'dash') {
+        if (tp && see && e.hp < 45) { const sx = -(tp.z - pos.z) / dist, sz = (tp.x - pos.x) / dist, k = Math.random() < .5 ? 1 : -1; target = new THREE.Vector3(pos.x + sx * k * 5, 1.5, pos.z + sz * k * 5); }
+        else if (e.state === 'flank' && e.goal) target = e.goal;
+      }
+      if (target) { abilities.botCast(e, id, target.clone()); e.abCd[slot] = ABILITIES[id].cd * mul; break; }
+    }
+  }
+}
 function botSounds(dt) {
   for (const e of soldiers.list) {
     if (e.team === playerTeam || e.speed < 2.4) continue;

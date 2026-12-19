@@ -72,8 +72,14 @@ Entry point: `src/ahmadx.js` (loaded by `index.html`). Older builds (`main.js`, 
 - Settings panel laid out in three columns so it fits a 720p screen.
 - Already in place from earlier phases: instanced windows/shutters/props, static geometry merged per material, textures generated in code at load (no downloads), map built after the menu paints, the soldier model loaded asynchronously.
 
+## Update — bots use abilities (Dec 19 2026, preview)
+- Every bot gets one of the four operators (shown in the scoreboard's ROLE column) and uses both abilities with per-difficulty cooldowns (Easy ×2, Normal ×1.35, Hard ×1.1, Elite ×0.9 of the player's cooldowns); not in Practice Range.
+- When they use them: Mend below 55 % health (heals nearby teammates too, including you); Veil smoke between them and you when hurt, taking cover or flanking, and defenders smoke the planted charge to retake; Glare flash toward where they last saw you before pushing, or mid-fight; Kindle on your position, and attackers burn a planted charge when someone is defusing; Seeker dart when they have no contact (reveals you to their whole team and you get a "spotted" warning); Bulwark wall toward you when hurt in a fight; Slipstream dash sideways when low or along a flank.
+- Bot projectiles are lobbed to land on target and bounce off walls like yours. Enemy flashes blind you, allied flashes don't; enemy fire burns you, allied fire doesn't; fire kills are credited to the bot that threw it.
+- Verified in sped-up matches: all seven abilities used by both teams in 5v5 and Team Deathmatch.
+
 ## Ideas for later
-- Spawn-protection timer in Deathmatch, bot use of abilities, a second map, crouch-walk animation clip, real recorded sounds if licensed packs are added.
+- Spawn-protection timer in Deathmatch, a second map, crouch-walk animation clip, real recorded sounds if licensed packs are added.
 
 ## QA notes
 - Screenshots are taken with headless Chromium + SwiftShader (`?autostart&freeze&gfx=Low` QA flags; `window.__ahmadx.setView(x,y,z,yawDeg,pitchDeg)`).

@@ -272,6 +272,7 @@ export class SoldierSystem {
       if (e.blindT > 0) { canShoot = false; targetSpeed = Math.min(targetSpeed, e.walkSpeed * .5); faceX = Math.sin(e.t * 3); faceZ = Math.cos(e.t * 2.3); }
       e.speed = THREE.MathUtils.damp(e.speed, targetSpeed * (1 - e.crouchW * .5), 6, dt);
       if (e.speed > .05) { const moved = ctx.move(e, dirX * e.speed * dt, dirZ * e.speed * dt); if (!moved) ctx.move(e, -dirZ * e.strafe * e.speed * dt, dirX * e.strafe * e.speed * dt) || (e.strafe *= -1); }
+      if (e.dashT > 0) { e.dashT -= dt; ctx.move(e, e.dashDir.x * 13 * dt, e.dashDir.z * 13 * dt); }
       if (e.stagger > 0) { ctx.move(e, e.staggerDir.x * e.stagger * dt * 3, e.staggerDir.z * e.stagger * dt * 3); e.stagger = THREE.MathUtils.damp(e.stagger, 0, 8, dt); }
       _q.setFromAxisAngle(UP, Math.atan2(faceX, faceZ)); e.holder.quaternion.slerp(_q, 1 - Math.exp(-(see ? 9 : 5) * dt));
 
