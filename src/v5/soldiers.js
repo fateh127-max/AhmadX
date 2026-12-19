@@ -101,7 +101,7 @@ export class SoldierSystem {
     e.fallQ0 = e.model.quaternion.clone();
   }
 
-  // ctx: { player, dt, now, losClear(from,to), move(e,dx,dz), findCover(e) -> Vector3|null, onShoot(e, hit, dist) }
+  // ctx: { player, dt, now, losClear(from,to), move(e,dx,dz), steer(e,target) -> unit dir, findCover(e) -> Vector3|null, onShoot(e, hit, dist) }
   update(ctx) {
     const { dt, now, player } = ctx;
     for (const e of this.list) {
@@ -117,13 +117,13 @@ export class SoldierSystem {
       if (e.mode === 'fight' && e.hp < 60 && !e.usedCover && see) { const c = ctx.findCover(e); if (c) { e.mode = 'cover'; e.goal = c; e.usedCover = true; } }
       let targetSpeed = 0, dirX = toPX, dirZ = toPZ, faceX = toPX, faceZ = toPZ;
       if (e.mode === 'cover') {
-        const gx = e.goal.x - pos.x, gz = e.goal.z - pos.z, gd = Math.hypot(gx, gz);
-        if (gd > .5) { targetSpeed = e.runSpeed; dirX = gx / gd; dirZ = gz / gd; faceX = dirX; faceZ = dirZ; }
+        const gd = Math.hypot(e.goal.x - pos.x, e.goal.z - pos.z);
+        if (gd > .5) { targetSpeed = e.runSpeed; const st = ctx.steer(e, e.goal); dirX = st.x; dirZ = st.z; faceX = dirX; faceZ = dirZ; }
         else { e.mode = 'hide'; e.hideT = 2.5 + Math.random() * 2; }
       } else if (e.mode === 'hide') {
         e.hideT -= dt; if (e.hideT <= 0) e.mode = 'fight';
       } else {
-        if (!see) targetSpeed = dist > 12 ? e.runSpeed : e.walkSpeed;
+        if (!see) { targetSpeed = dist > 12 ? e.runSpeed : e.walkSpeed; const st = ctx.steer(e, player); dirX = st.x; dirZ = st.z; }
         else if (dist > 18) targetSpeed = e.runSpeed;
         else if (dist > 9 + e.pref) targetSpeed = e.walkSpeed;
         else if (dist < 5) { targetSpeed = e.walkSpeed * .8; dirX = -toPX; dirZ = -toPZ; } // back off

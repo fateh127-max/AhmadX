@@ -242,3 +242,134 @@ export function contactShadow(kind = 'box') {
   else { for (let i = 0; i < 24; i++) { x.fillStyle = 'rgba(0,0,0,.035)'; x.fillRect(4 + i * 1.6, 4 + i * 1.6, 120 - i * 3.2, 120 - i * 3.2); } }
   return new THREE.CanvasTexture(c);
 }
+
+// ---------- phase 1 additions ----------
+export function roofTiles(n = 512, seed = 81) {
+  const col = new Uint8ClampedArray(n * n * 3), h = new Float32Array(n * n), ro = new Float32Array(n * n);
+  const cols = 8, rows = 8;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, i = y * n + x;
+    const r = Math.floor(v * rows), off = (r % 2) * .5 / cols;
+    const cu = ((u + off) * cols) % 1, cv = (v * rows) % 1;
+    const wave = Math.sin(cu * Math.PI);                         // barrel shape
+    const lip = cv > .88 ? (cv - .88) * 8 : 0;                   // overlap shadow
+    const id = Math.floor((u + off) * cols) + r * 31, jit = hash2(id, 5, seed), g = fbm(u, v, 16, 4, seed);
+    h[i] = wave * .7 - lip * .5 + g * .2;
+    const t = lerp(.75, 1.08, jit) * lerp(.55, 1, wave) * (1 - lip * .5) * lerp(.9, 1.05, g);
+    setCol(col, i, 178 * t, 86 * t, 52 * t);
+    ro[i] = .7 + g * .2;
+  }
+  return finish(n, col, h, ro, 3.0);
+}
+
+export function corrugated(base = [190, 90, 40], n = 256, seed = 91) {
+  const col = new Uint8ClampedArray(n * n * 3), h = new Float32Array(n * n), ro = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, i = y * n + x;
+    const rib = Math.abs(((u * 16) % 1) - .5) * 2;               // trapezoid ribs
+    const ridge = clamp01((rib - .3) * 3);
+    const rust = clamp01((fbm(u, v, 10, 5, seed) - .66) * 4) * .8;
+    const fine = fbm(u, v, 64, 2, seed + 2);
+    h[i] = ridge * .8 + fine * .1;
+    const t = lerp(.85, 1.05, ridge) * lerp(.94, 1.04, fine);
+    setCol(col, i, lerp(base[0] * t, 120, rust), lerp(base[1] * t, 66, rust), lerp(base[2] * t, 36, rust));
+    ro[i] = lerp(.5, .9, rust) + fine * .05;
+  }
+  return finish(n, col, h, ro, 3.2);
+}
+
+export function metalPanels(base = [176, 182, 188], n = 256, seed = 95) {
+  const col = new Uint8ClampedArray(n * n * 3), h = new Float32Array(n * n), ro = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, i = y * n + x;
+    const pu = (u * 2) % 1, pv = (v * 4) % 1;
+    const seam = Math.min(pu, 1 - pu) < .012 || Math.min(pv, 1 - pv) < .02 ? 1 : 0;
+    const brush = vnoise(u, v * 1, 128, seed) * .5 + vnoise(u, v, 16, seed + 1) * .5;
+    h[i] = -seam;
+    const t = lerp(.92, 1.04, brush) * (1 - seam * .35);
+    setCol(col, i, base[0] * t, base[1] * t, base[2] * t);
+    ro[i] = .32 + brush * .15 + seam * .3;
+  }
+  return finish(n, col, h, ro, 1.6);
+}
+
+export function asphalt(n = 512, seed = 101) {
+  const col = new Uint8ClampedArray(n * n * 3), h = new Float32Array(n * n), ro = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, i = y * n + x;
+    const g = fbm(u, v, 8, 4, seed), fine = hash2(x, y, seed), patch = clamp01((fbm(u, v, 4, 4, seed + 3) - .62) * 4);
+    h[i] = fine * .6 + g * .2;
+    const t = lerp(.8, 1.1, g) * lerp(.85, 1.12, fine) * (1 - patch * .15);
+    setCol(col, i, 92 * t, 90 * t, 88 * t);
+    ro[i] = .82 + fine * .14;
+  }
+  return finish(n, col, h, ro, 2.0);
+}
+
+export function waterNormal(n = 256, seed = 111) {
+  const h = new Float32Array(n * n), col = new Uint8ClampedArray(n * n * 3), ro = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n, v = y / n; h[y * n + x] = fbm(u, v, 6, 5, seed, .55); }
+  return finish(n, col, h, ro, 6.0).normalMap;
+}
+
+export function leaves(color = [70, 110, 50]) {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  for (let i = 0; i < 420; i++) {
+    const px = Math.random() * N, py = Math.random() * N, a = Math.random() * Math.PI * 2, s = 5 + Math.random() * 9, k = .7 + Math.random() * .5;
+    x.fillStyle = `rgb(${color[0] * k | 0},${color[1] * k | 0},${color[2] * k | 0})`;
+    x.save(); x.translate(px, py); x.rotate(a); x.beginPath(); x.ellipse(0, 0, s, s * .38, 0, 0, Math.PI * 2); x.fill(); x.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// Text / sign / graffiti textures (all original artwork drawn in code)
+export function signTexture(lines, { w = 512, h = 128, bg = 'rgba(0,0,0,0)', fg = '#fff', font = '900 72px Inter, Arial', glow = null, align = 'center' } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, w, h);
+  x.font = font; x.textAlign = align; x.textBaseline = 'middle';
+  if (glow) { x.shadowColor = glow; x.shadowBlur = 18; }
+  x.fillStyle = fg; const L = Array.isArray(lines) ? lines : [lines];
+  L.forEach((s, i) => x.fillText(s, align === 'center' ? w / 2 : 16, h * (i + .5) / L.length));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
+}
+
+export function graffiti(kind = 0, seed = 1) {
+  const w = 512, h = 256, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const R = rng(seed), pal = [['#ff5a5f', '#ffd166', '#118ab2'], ['#06d6a0', '#073b4c', '#ef476f'], ['#f78c6b', '#83d483', '#0c63e7'], ['#ffbe0b', '#fb5607', '#3a86ff']][kind % 4];
+  x.lineJoin = 'round'; x.lineCap = 'round';
+  if (kind % 3 === 0) { // bubble lettering
+    const word = ['SOLENNE', 'AHMADX', 'MAREA', 'VOLTA'][kind % 4];
+    x.font = '900 120px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.save(); x.translate(w / 2, h / 2); x.rotate((R() - .5) * .15);
+    x.lineWidth = 26; x.strokeStyle = '#111'; x.strokeText(word, 0, 0);
+    x.lineWidth = 12; x.strokeStyle = pal[2]; x.strokeText(word, 0, 0);
+    const g = x.createLinearGradient(0, -60, 0, 60); g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]); x.fillStyle = g; x.fillText(word, 0, 0);
+    x.restore();
+  } else if (kind % 3 === 1) { // abstract wave mural
+    for (let k = 0; k < 6; k++) { x.strokeStyle = pal[k % 3]; x.lineWidth = 14 + R() * 10; x.beginPath(); for (let i = 0; i <= 40; i++) { const px = i / 40 * w, py = h / 2 + Math.sin(i * .35 + k) * (30 + k * 8) + (k - 3) * 14; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
+    x.fillStyle = pal[1]; x.beginPath(); x.arc(w * .78, h * .3, 36, 0, Math.PI * 2); x.fill();
+  } else { // stencil arrow + tag
+    x.fillStyle = pal[0]; x.beginPath(); x.moveTo(40, h / 2 - 30); x.lineTo(300, h / 2 - 30); x.lineTo(300, h / 2 - 70); x.lineTo(420, h / 2); x.lineTo(300, h / 2 + 70); x.lineTo(300, h / 2 + 30); x.lineTo(40, h / 2 + 30); x.closePath(); x.fill();
+    x.font = 'italic 900 56px Arial'; x.fillStyle = pal[2]; x.fillText('MX-7', 60, h / 2 + 18);
+  }
+  // spray speckle
+  for (let i = 0; i < 300; i++) { x.fillStyle = pal[i % 3]; x.globalAlpha = .25; x.fillRect(R() * w, R() * h, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export function cloudTexture(n = 1024, seed = 121) {
+  const c = document.createElement('canvas'); c.width = n; c.height = n / 2; const x = c.getContext('2d');
+  const img = x.createImageData(n, n / 2), d = img.data;
+  for (let y = 0; y < n / 2; y++) for (let xx = 0; xx < n; xx++) {
+    const u = xx / n, v = y / (n / 2);
+    const base = fbm(u, v * .5, 5, 6, seed, .52), detail = fbm(u, v * .5, 24, 3, seed + 9);
+    const f = base * .8 + detail * .2;
+    const band = clamp01((v - .26) * 5) * clamp01((.965 - v) * 14); // 3..65 degrees above the horizon
+    const a = clamp01((f - .5) * 5.5) * band;
+    const top = clamp01((base - .5) * 4); // denser cores are lit, edges slightly grey
+    const shade = 200 + top * 55;
+    const i = (y * n + xx) * 4; d[i] = shade; d[i + 1] = shade + 3; d[i + 2] = shade + 8; d[i + 3] = a * 245;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = 2; return t;
+}
